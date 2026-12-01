@@ -3,20 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover, maximum-scale=1.0">
-    <title>文件批量重命名专家 · 专业增强版 v4.4.0</title>
+    <title>文件批量重命名专家 · 专业增强版 v4.5.0</title>
     <!--
     ============================================
-    更新说明 (v4.4.0)：
-    1. 【状态一致性】新增"规则未应用"状态追踪（parametersDirty），预览/导出前会弹窗确认是否先应用当前规则，杜绝参数区与映射表不一致。
-    2. 【原子性】应用规则改为全量计算 + 统一校验 + 一次性提交，避免部分成功部分失败；正则/JS规则只编译一次，提升大批量效率。
-    3. 【统一安全校验】新增 validateFinalFilename，对最终完整文件名校验 Windows 保留字、非法字符、尾点/空格、长度；导出前检测重复名与路径碰撞。
-    4. 【脚本预设】修复内置"添加序号前缀(从1开始)"与 sanitize 冲突，改用 index/counter 参数；加载时自动迁移旧版内置预设。
-    5. 【交互优化】粘贴映射与 JS 预设编辑改用多行模态编辑器；映射表新增"相对路径"列，导入/导出映射支持路径列，解决同名主体歧义。
-    6. 【健壮性】IndexedDB 打开增加超时降级；预设导入增加结构校验；删除默认预设不再复活（deletedDefaultPresets 持久化）；重置操作等待数据库关闭。
-    7. 【并发保护】导出/应用期间锁定关键操作（setBusyState），使用数据快照，避免中途变更导致不一致。
-    8. 【兼容性】CDN缺失时禁用相关按钮并准确提示；统一 safeSaveAs；模态框窗口缩放自动 clamp；app-shell 支持 100dvh。
-    9. 【性能】表格渲染保持滚动位置；正则/JS规则编译复用；大列表渲染优化。
-    10.【功能增强】新增"选择文件""追加文件"按钮；ZIP与文件夹导出策略统一；保留所有历史功能与极简降级机制。
+    更新说明 (v4.5.0)：
+    1. 【P0-1 预设改名】编辑/新增默认预设时同步记录 deletedDefaultPresets；改名后旧名不再复活，新名若命中默认名会自动解除删除标记。
+    2. 【P0-2 追加去重】追加文件按 relativePath|name 去重，重复项跳过并在状态栏提示数量。
+    3. 【P0-3 导出快照】ZIP/文件夹导出对 preserveStructure、overwrite 做快照；导出期间禁用覆盖同名、保留结构复选框及参数区输入。
+    4. 【P0-4 串行保存】saveFullStateToDB 改为串行队列 + pending 标记，彻底避免并发 dbPut 交错覆盖。
+    5. 【P0-5 TXT 路径】TXT 映射支持 path|原始主体=新主体 格式，导出含路径、导入按路径匹配，与 CSV/XLSX 对齐。
+    6. 【P1-6 XLSX 导出】checkLibrariesAndDisableButtons 仅在 saveAs 与 XLSX 同时缺失时才禁用映射导出按钮。
+    7. 【P1-7 消息合并】加载/追加文件时先 updateSrcFileCount 再统一 setStatusMessage，>500 警告与加载结果合并显示。
+    8. 【P1-8 预览路径】预览模态框展示相对路径，同名不同目录可区分。
+    9. 【P1-9 JS 提示】JS 模式参数区增加"脚本无超时保护"提示，避免死循环冻结页面无告知。
+    10.【P1-10 导出锁】导出期间参数输入、模式 radio、覆盖/结构复选框全部禁用，快照语义更清晰。
+    11.【P2-11 ZIP 提示】ZIP 导出按钮 title 提示"大文件建议使用导出到文件夹"，避免误解为全流式。
+    12.【P2-12 保存增强】输入防抖降至 300ms；新增 visibilitychange 隐藏时立即保存，降低 beforeunload 丢失概率。
+    13.【P2-14 导入提示】导入预设后提示"默认预设刷新后会补回"，避免用户对"导入替换"的误解。
+    14.【完全兼容】保留所有历史功能与极简降级机制，IndexedDB 超时降级、CDN 检测、主题、列宽、预设管理、映射导入导出、ZIP/文件夹导出、手动/规则/JS 六种模式全部保留。
     ============================================
     -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232A9D8F' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E">
@@ -52,595 +56,151 @@
             --radius-sm: 0.6rem;
             --transition: 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
         }
-
-        /* 主题1：珊瑚海 */
         body.theme-ocean {
             --bg-body: linear-gradient(135deg, #ecf4fa 0%, #f4f9fd 100%);
-            --primary: #3878a2;
-            --primary-light: #5e9cc4;
-            --primary-soft: #d4e7f4;
-            --success: #448c68;
-            --success-light: #65aa86;
-            --danger: #c46060;
-            --danger-light: #d87a7a;
-            --warning: #c9883c;
-            --bg-card: #ffffff;
-            --bg-header: rgba(255, 255, 255, 0.92);
-            --text-main: #172c3a;
-            --text-secondary: #354b5a;
-            --text-muted: #4f6576;
-            --border-color: rgba(56, 120, 162, 0.25);
-            --btn-bg: #edf5fa;
-            --btn-text: #173648;
-            --btn-border: #c2d7ea;
-            --btn-hover-bg: #dae9f4;
+            --primary: #3878a2; --primary-light: #5e9cc4; --primary-soft: #d4e7f4;
+            --success: #448c68; --success-light: #65aa86; --danger: #c46060; --danger-light: #d87a7a;
+            --warning: #c9883c; --bg-card: #ffffff; --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #172c3a; --text-secondary: #354b5a; --text-muted: #4f6576;
+            --border-color: rgba(56, 120, 162, 0.25); --btn-bg: #edf5fa; --btn-text: #173648;
+            --btn-border: #c2d7ea; --btn-hover-bg: #dae9f4;
         }
-
-        /* 主题2：薄荷冰 */
         body.theme-emerald {
             --bg-body: linear-gradient(135deg, #eaf6ef 0%, #f3faf6 100%);
-            --primary: #3b8a5c;
-            --primary-light: #5fa87e;
-            --primary-soft: #d2ecde;
-            --success: #367a50;
-            --success-light: #569e6e;
-            --danger: #c46060;
-            --danger-light: #d87a7a;
-            --warning: #c9883c;
-            --bg-card: #ffffff;
-            --bg-header: rgba(255, 255, 255, 0.92);
-            --text-main: #182e20;
-            --text-secondary: #354c3c;
-            --text-muted: #4e6856;
-            --border-color: rgba(59, 138, 92, 0.25);
-            --btn-bg: #edf7f0;
-            --btn-text: #183622;
-            --btn-border: #c0ddca;
-            --btn-hover-bg: #d6edde;
+            --primary: #3b8a5c; --primary-light: #5fa87e; --primary-soft: #d2ecde;
+            --success: #367a50; --success-light: #569e6e; --danger: #c46060; --danger-light: #d87a7a;
+            --warning: #c9883c; --bg-card: #ffffff; --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #182e20; --text-secondary: #354c3c; --text-muted: #4e6856;
+            --border-color: rgba(59, 138, 92, 0.25); --btn-bg: #edf7f0; --btn-text: #183622;
+            --btn-border: #c0ddca; --btn-hover-bg: #d6edde;
         }
-
-        /* 主题3：紫藤 */
         body.theme-violet {
             --bg-body: linear-gradient(135deg, #f0ebf8 0%, #f8f4fc 100%);
-            --primary: #7252a2;
-            --primary-light: #9474c0;
-            --primary-soft: #e2d6f0;
-            --success: #448c68;
-            --success-light: #65aa86;
-            --danger: #c46060;
-            --danger-light: #d87a7a;
-            --warning: #c9883c;
-            --bg-card: #ffffff;
-            --bg-header: rgba(255, 255, 255, 0.92);
-            --text-main: #241e38;
-            --text-secondary: #423c56;
-            --text-muted: #5c5672;
-            --border-color: rgba(114, 82, 162, 0.25);
-            --btn-bg: #f2eef8;
-            --btn-text: #281e3e;
-            --btn-border: #d0c4e4;
-            --btn-hover-bg: #e2d8ee;
+            --primary: #7252a2; --primary-light: #9474c0; --primary-soft: #e2d6f0;
+            --success: #448c68; --success-light: #65aa86; --danger: #c46060; --danger-light: #d87a7a;
+            --warning: #c9883c; --bg-card: #ffffff; --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #241e38; --text-secondary: #423c56; --text-muted: #5c5672;
+            --border-color: rgba(114, 82, 162, 0.25); --btn-bg: #f2eef8; --btn-text: #281e3e;
+            --btn-border: #d0c4e4; --btn-hover-bg: #e2d8ee;
         }
-
-        /* 主题4：蜜橘 */
         body.theme-sunset {
             --bg-body: linear-gradient(135deg, #fceee7 0%, #fef8f4 100%);
-            --primary: #ce7646;
-            --primary-light: #e69668;
-            --primary-soft: #fae0d0;
-            --success: #448c68;
-            --success-light: #65aa86;
-            --danger: #c46060;
-            --danger-light: #d87a7a;
-            --warning: #c9883c;
-            --bg-card: #ffffff;
-            --bg-header: rgba(255, 255, 255, 0.92);
-            --text-main: #322216;
-            --text-secondary: #523e30;
-            --text-muted: #705a4c;
-            --border-color: rgba(206, 118, 70, 0.25);
-            --btn-bg: #fcf2ec;
-            --btn-text: #362414;
-            --btn-border: #ecd2c0;
-            --btn-hover-bg: #f6e1d2;
+            --primary: #ce7646; --primary-light: #e69668; --primary-soft: #fae0d0;
+            --success: #448c68; --success-light: #65aa86; --danger: #c46060; --danger-light: #d87a7a;
+            --warning: #c9883c; --bg-card: #ffffff; --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #322216; --text-secondary: #523e30; --text-muted: #705a4c;
+            --border-color: rgba(206, 118, 70, 0.25); --btn-bg: #fcf2ec; --btn-text: #362414;
+            --btn-border: #ecd2c0; --btn-hover-bg: #f6e1d2;
         }
-
-        /* 主题5：晴空 */
         body.theme-sky {
             --bg-body: linear-gradient(135deg, #ebf4fb 0%, #f5fafd 100%);
-            --primary: #4e8ab4;
-            --primary-light: #72aad0;
-            --primary-soft: #d2e5f3;
-            --success: #448c68;
-            --success-light: #65aa86;
-            --danger: #c46060;
-            --danger-light: #d87a7a;
-            --warning: #c9883c;
-            --bg-card: #ffffff;
-            --bg-header: rgba(255, 255, 255, 0.92);
-            --text-main: #1a2e3e;
-            --text-secondary: #384c5e;
-            --text-muted: #506578;
-            --border-color: rgba(78, 138, 180, 0.25);
-            --btn-bg: #eef4fa;
-            --btn-text: #1a3044;
-            --btn-border: #c4d4e6;
-            --btn-hover-bg: #dae6f2;
+            --primary: #4e8ab4; --primary-light: #72aad0; --primary-soft: #d2e5f3;
+            --success: #448c68; --success-light: #65aa86; --danger: #c46060; --danger-light: #d87a7a;
+            --warning: #c9883c; --bg-card: #ffffff; --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #1a2e3e; --text-secondary: #384c5e; --text-muted: #506578;
+            --border-color: rgba(78, 138, 180, 0.25); --btn-bg: #eef4fa; --btn-text: #1a3044;
+            --btn-border: #c4d4e6; --btn-hover-bg: #dae6f2;
         }
-
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body {
-            height: 100%;
-            overflow: hidden;
+            height: 100%; overflow: hidden;
             font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', '微软雅黑', sans-serif;
-            background: var(--bg-body);
-            color: var(--text-main);
-            -webkit-tap-highlight-color: transparent;
-            -webkit-font-smoothing: antialiased;
+            background: var(--bg-body); color: var(--text-main);
+            -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased;
             transition: background 0.3s ease;
         }
-        body {
-            display: flex;
-            justify-content: center;
-            align-items: flex-start;
-        }
+        body { display: flex; justify-content: center; align-items: flex-start; }
         .app-shell {
-            display: flex;
-            flex-direction: column;
-            height: 100vh;
-            height: 100dvh;
-            width: 100%;
-            max-width: 1200px;
-            background: var(--bg-card);
+            display: flex; flex-direction: column; height: 100vh; height: 100dvh; width: 100%;
+            max-width: 1200px; background: var(--bg-card);
             box-shadow: 0 0 0 1px rgba(0,0,0,0.04), 0 12px 40px -12px rgba(0,0,0,0.1);
-            transition: background 0.3s;
-            border-radius: var(--radius-xl);
-            overflow: hidden;
+            transition: background 0.3s; border-radius: var(--radius-xl); overflow: hidden;
         }
         .app-header {
-            background: var(--bg-header);
-            backdrop-filter: blur(24px);
-            border-bottom: 1px solid var(--border-color);
-            padding: 0.8rem 1.8rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 0.8rem;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.02);
-            z-index: 10;
-            flex-shrink: 0;
+            background: var(--bg-header); backdrop-filter: blur(24px);
+            border-bottom: 1px solid var(--border-color); padding: 0.8rem 1.8rem;
+            display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+            gap: 0.8rem; box-shadow: 0 1px 4px rgba(0,0,0,0.02); z-index: 10; flex-shrink: 0;
         }
-        .header-brand {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-        }
+        .header-brand { display: flex; align-items: center; gap: 0.6rem; }
         .header-brand h1 {
-            font-size: 1.8rem;
-            font-weight: 700;
+            font-size: 1.8rem; font-weight: 700;
             background: linear-gradient(135deg, var(--primary), var(--primary-light));
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-            letter-spacing: -0.4px;
-            line-height: 1.2;
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+            letter-spacing: -0.4px; line-height: 1.2;
         }
-        .header-subtitle {
-            font-size: 0.7rem;
-            color: var(--text-secondary);
-            margin-top: 0.15rem;
-            display: block;
-            font-weight: 500;
-        }
-        .badge-group {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            flex-wrap: wrap;
-        }
+        .header-subtitle { font-size: 0.7rem; color: var(--text-secondary); margin-top: 0.15rem; display: block; font-weight: 500; }
+        .badge-group { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
         .badge {
-            padding: 0.3rem 1.1rem;
-            border-radius: 3rem;
-            font-size: 0.7rem;
-            font-weight: 600;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            background: #f0f4fa;
-            color: #2c5770;
-            border: 1px solid #d0ddee;
-            transition: 0.2s;
-            letter-spacing: 0.2px;
+            padding: 0.3rem 1.1rem; border-radius: 3rem; font-size: 0.7rem; font-weight: 600;
+            display: inline-flex; align-items: center; gap: 0.35rem; background: #f0f4fa;
+            color: #2c5770; border: 1px solid #d0ddee; transition: 0.2s; letter-spacing: 0.2px;
         }
-        .badge.green {
-            background: #e3f5ec;
-            color: #1a5e38;
-            border-color: #b7dec8;
-        }
-        .badge.blue {
-            background: var(--primary-soft);
-            color: #1d467e;
-            border-color: #c2d8f5;
-        }
+        .badge.green { background: #e3f5ec; color: #1a5e38; border-color: #b7dec8; }
+        .badge.blue { background: var(--primary-soft); color: #1d467e; border-color: #c2d8f5; }
         .reset-btn {
-            background: #fff2e4;
-            color: #a05a28;
-            border: 1px solid #f0cfa6;
-            padding: 0.45rem 1.3rem;
-            border-radius: 2.5rem;
-            font-size: 0.7rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.25s ease;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-            white-space: nowrap;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+            background: #fff2e4; color: #a05a28; border: 1px solid #f0cfa6;
+            padding: 0.45rem 1.3rem; border-radius: 2.5rem; font-size: 0.7rem; font-weight: 600;
+            cursor: pointer; transition: all 0.25s ease; display: inline-flex; align-items: center;
+            gap: 0.45rem; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.04);
         }
-        .reset-btn:hover {
-            background: #ffe5ca;
-            box-shadow: 0 6px 12px rgba(0,0,0,0.08);
-            transform: translateY(-2px);
-            border-color: #e8bc86;
-        }
-        .theme-selector {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-left: 0.8rem;
-        }
-        .theme-dot {
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            border: 2px solid rgba(0,0,0,0.1);
-            cursor: pointer;
-            transition: all 0.25s ease;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-        }
-        .theme-dot:hover {
-            transform: scale(1.2);
-            border-color: rgba(0,0,0,0.25);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.18);
-        }
-        .theme-dot.active {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 4px var(--primary-soft), 0 2px 10px rgba(0,0,0,0.15);
-            transform: scale(1.1);
-        }
-        .main-content {
-            flex: 1;
-            overflow-y: auto;
-            padding: 1.2rem 1.8rem 1.4rem;
-            display: flex;
-            flex-direction: column;
-            gap: 1.2rem;
-            scroll-behavior: smooth;
-        }
-        .card {
-            background: var(--bg-card);
-            border-radius: var(--radius-xl);
-            box-shadow: var(--card-shadow);
-            border: 1px solid var(--border-color);
-            padding: 1.3rem 1.6rem;
-            transition: box-shadow 0.3s ease, border-color 0.3s ease;
-        }
-        .card:hover {
-            box-shadow: 0 12px 28px -8px rgba(0,0,0,0.09), 0 4px 12px rgba(0,0,0,0.04);
-            border-color: rgba(0,0,0,0.08);
-        }
-        .card-header {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            font-weight: 700;
-            font-size: 1rem;
-            color: var(--text-main);
-            margin-bottom: 1.2rem;
-            border-left: 6px solid var(--primary);
-            padding-left: 1.2rem;
-            letter-spacing: -0.2px;
-        }
+        .reset-btn:hover { background: #ffe5ca; box-shadow: 0 6px 12px rgba(0,0,0,0.08); transform: translateY(-2px); border-color: #e8bc86; }
+        .theme-selector { display: flex; align-items: center; gap: 8px; margin-left: 0.8rem; }
+        .theme-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(0,0,0,0.1); cursor: pointer; transition: all 0.25s ease; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .theme-dot:hover { transform: scale(1.2); border-color: rgba(0,0,0,0.25); box-shadow: 0 4px 12px rgba(0,0,0,0.18); }
+        .theme-dot.active { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft), 0 2px 10px rgba(0,0,0,0.15); transform: scale(1.1); }
+        .main-content { flex: 1; overflow-y: auto; padding: 1.2rem 1.8rem 1.4rem; display: flex; flex-direction: column; gap: 1.2rem; scroll-behavior: smooth; }
+        .card { background: var(--bg-card); border-radius: var(--radius-xl); box-shadow: var(--card-shadow); border: 1px solid var(--border-color); padding: 1.3rem 1.6rem; transition: box-shadow 0.3s ease, border-color 0.3s ease; }
+        .card:hover { box-shadow: 0 12px 28px -8px rgba(0,0,0,0.09), 0 4px 12px rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.08); }
+        .card-header { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 1rem; color: var(--text-main); margin-bottom: 1.2rem; border-left: 6px solid var(--primary); padding-left: 1.2rem; letter-spacing: -0.2px; }
         .flex-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
         .flex-between { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem; }
-        .btn {
-            padding: 0.55rem 1.25rem;
-            border-radius: 2.8rem;
-            font-size: 0.8rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            background: var(--btn-bg);
-            color: var(--btn-text);
-            border: 1px solid var(--btn-border);
-            white-space: nowrap;
-            letter-spacing: 0.3px;
-            box-shadow: 0 3px 8px rgba(0,0,0,0.04);
-            position: relative;
-            overflow: hidden;
-        }
-        .btn::after {
-            content: '';
-            position: absolute;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background: rgba(255,255,255,0.15);
-            opacity: 0;
-            transition: opacity 0.25s;
-        }
-        .btn:hover::after {
-            opacity: 1;
-        }
-        .btn:hover {
-            background: var(--btn-hover-bg);
-            box-shadow: var(--btn-hover-shadow);
-            transform: translateY(-2px);
-            border-color: var(--primary-light);
-        }
+        .btn { padding: 0.55rem 1.25rem; border-radius: 2.8rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: all 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); display: inline-flex; align-items: center; gap: 0.5rem; background: var(--btn-bg); color: var(--btn-text); border: 1px solid var(--btn-border); white-space: nowrap; letter-spacing: 0.3px; box-shadow: 0 3px 8px rgba(0,0,0,0.04); position: relative; overflow: hidden; }
+        .btn::after { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.15); opacity: 0; transition: opacity 0.25s; }
+        .btn:hover::after { opacity: 1; }
+        .btn:hover { background: var(--btn-hover-bg); box-shadow: var(--btn-hover-shadow); transform: translateY(-2px); border-color: var(--primary-light); }
         .btn:active { transform: scale(0.96); }
-        .btn.primary {
-            background: linear-gradient(135deg, var(--primary), var(--primary-light));
-            color: white;
-            border-color: transparent;
-            box-shadow: 0 6px 14px rgba(0,0,0,0.12);
-        }
-        .btn.primary:hover {
-            background: linear-gradient(135deg, var(--primary-light), var(--primary));
-            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
-            transform: translateY(-3px);
-        }
-        .btn.success {
-            background: linear-gradient(135deg, var(--success), var(--success-light));
-            color: white;
-            border-color: transparent;
-            box-shadow: 0 6px 14px rgba(0,0,0,0.1);
-        }
-        .btn.success:hover {
-            background: linear-gradient(135deg, var(--success-light), var(--success));
-            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
-            transform: translateY(-3px);
-        }
-        .btn.danger {
-            background: linear-gradient(135deg, var(--danger), var(--danger-light));
-            color: white;
-            border-color: transparent;
-            box-shadow: 0 6px 14px rgba(0,0,0,0.1);
-        }
-        .btn.danger:hover {
-            background: linear-gradient(135deg, var(--danger-light), var(--danger));
-            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
-            transform: translateY(-3px);
-        }
-        .btn.small {
-            padding: 0.35rem 1rem;
-            font-size: 0.7rem;
-            border-radius: 2rem;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.04);
-        }
-        .btn-mapping {
-            background: var(--primary-soft);
-            color: #1a4a6e;
-            border-color: #b4d2ec;
-            font-weight: 600;
-        }
-        .btn-mapping:hover {
-            background: #d0e4f3;
-            border-color: var(--primary);
-            color: #0e3a56;
-        }
-        input, textarea, select {
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius-md);
-            padding: 0.55rem 1.1rem;
-            font-size: 16px;
-            background: white;
-            color: var(--text-main);
-            transition: var(--transition);
-            outline: none;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.02);
-            font-family: inherit;
-        }
-        input:focus, textarea:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 4px var(--primary-soft);
-        }
-        .badge-count {
-            background: #eef4fa;
-            border-radius: 3rem;
-            padding: 0.3rem 1.2rem;
-            font-size: 0.75rem;
-            font-weight: 600;
-            color: #2a4a62;
-            border: 1px solid #d0ddee;
-        }
-        .status-bar {
-            background: rgba(255,255,255,0.85);
-            backdrop-filter: blur(12px);
-            border-top: 1px solid var(--border-color);
-            padding: 0.55rem 1.8rem;
-            font-size: 0.7rem;
-            color: var(--text-secondary);
-            font-weight: 500;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            flex-shrink: 0;
-            letter-spacing: 0.2px;
-        }
-        .footer-note {
-            font-size: 0.65rem;
-            text-align: center;
-            padding: 0.5rem;
-            color: var(--text-muted);
-            background: rgba(255,255,255,0.6);
-            border-top: 1px solid var(--border-color);
-            flex-shrink: 0;
-            font-weight: 500;
-        }
-        .table-wrapper {
-            overflow-x: auto;
-            border-radius: var(--radius-lg);
-            border: 1px solid var(--border-color);
-            background: white;
-            margin-top: 0.8rem;
-            -webkit-overflow-scrolling: touch;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.03);
-        }
-        .file-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 0.72rem;
-            table-layout: fixed;
-            min-width: 720px;
-        }
-        .file-table th {
-            background: #f7faff;
-            padding: 12px 10px;
-            font-weight: 650;
-            color: #1d3c54;
-            border-bottom: 2px solid #dde5f0;
-            text-align: center;
-            position: relative;
-            user-select: none;
-            letter-spacing: 0.3px;
-        }
-        .file-table th .resize-handle {
-            position: absolute;
-            right: 0;
-            top: 0;
-            width: 8px;
-            height: 100%;
-            background: transparent;
-            cursor: col-resize;
-            z-index: 10;
-            touch-action: none;
-        }
-        .file-table th:hover .resize-handle {
-            background: rgba(44,110,143,0.2);
-            border-right: 2px solid var(--primary);
-        }
-        .file-table td {
-            padding: 10px 10px;
-            border-bottom: 1px solid #eef3f9;
-            vertical-align: middle;
-            word-break: break-word;
-        }
+        .btn.primary { background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: white; border-color: transparent; box-shadow: 0 6px 14px rgba(0,0,0,0.12); }
+        .btn.primary:hover { background: linear-gradient(135deg, var(--primary-light), var(--primary)); box-shadow: 0 10px 20px rgba(0,0,0,0.2); transform: translateY(-3px); }
+        .btn.success { background: linear-gradient(135deg, var(--success), var(--success-light)); color: white; border-color: transparent; box-shadow: 0 6px 14px rgba(0,0,0,0.1); }
+        .btn.success:hover { background: linear-gradient(135deg, var(--success-light), var(--success)); box-shadow: 0 10px 20px rgba(0,0,0,0.2); transform: translateY(-3px); }
+        .btn.danger { background: linear-gradient(135deg, var(--danger), var(--danger-light)); color: white; border-color: transparent; box-shadow: 0 6px 14px rgba(0,0,0,0.1); }
+        .btn.danger:hover { background: linear-gradient(135deg, var(--danger-light), var(--danger)); box-shadow: 0 10px 20px rgba(0,0,0,0.2); transform: translateY(-3px); }
+        .btn.small { padding: 0.35rem 1rem; font-size: 0.7rem; border-radius: 2rem; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
+        .btn-mapping { background: var(--primary-soft); color: #1a4a6e; border-color: #b4d2ec; font-weight: 600; }
+        .btn-mapping:hover { background: #d0e4f3; border-color: var(--primary); color: #0e3a56; }
+        input, textarea, select { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 0.55rem 1.1rem; font-size: 16px; background: white; color: var(--text-main); transition: var(--transition); outline: none; box-shadow: 0 2px 6px rgba(0,0,0,0.02); font-family: inherit; }
+        input:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+        .badge-count { background: #eef4fa; border-radius: 3rem; padding: 0.3rem 1.2rem; font-size: 0.75rem; font-weight: 600; color: #2a4a62; border: 1px solid #d0ddee; }
+        .status-bar { background: rgba(255,255,255,0.85); backdrop-filter: blur(12px); border-top: 1px solid var(--border-color); padding: 0.55rem 1.8rem; font-size: 0.7rem; color: var(--text-secondary); font-weight: 500; display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; letter-spacing: 0.2px; }
+        .footer-note { font-size: 0.65rem; text-align: center; padding: 0.5rem; color: var(--text-muted); background: rgba(255,255,255,0.6); border-top: 1px solid var(--border-color); flex-shrink: 0; font-weight: 500; }
+        .table-wrapper { overflow-x: auto; border-radius: var(--radius-lg); border: 1px solid var(--border-color); background: white; margin-top: 0.8rem; -webkit-overflow-scrolling: touch; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
+        .file-table { width: 100%; border-collapse: collapse; font-size: 0.72rem; table-layout: fixed; min-width: 720px; }
+        .file-table th { background: #f7faff; padding: 12px 10px; font-weight: 650; color: #1d3c54; border-bottom: 2px solid #dde5f0; text-align: center; position: relative; user-select: none; letter-spacing: 0.3px; }
+        .file-table th .resize-handle { position: absolute; right: 0; top: 0; width: 8px; height: 100%; background: transparent; cursor: col-resize; z-index: 10; touch-action: none; }
+        .file-table th:hover .resize-handle { background: rgba(44,110,143,0.2); border-right: 2px solid var(--primary); }
+        .file-table td { padding: 10px 10px; border-bottom: 1px solid #eef3f9; vertical-align: middle; word-break: break-word; }
         .file-table tbody tr:nth-child(even) { background-color: #fafcff; }
         .file-table tbody tr:hover { background-color: #f1f6ff; }
-        .editable-name {
-            background: #fffaf0;
-            padding: 0.35rem 1rem;
-            border-radius: 2rem;
-            cursor: pointer;
-            display: inline-block;
-            font-weight: 550;
-            color: #4a3a1a;
-            border: 1px solid #f0dbb0;
-            transition: all 0.2s ease;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-        }
-        .editable-name:hover {
-            background: #fff6e0;
-            border-color: #e8c882;
-            box-shadow: 0 3px 8px rgba(0,0,0,0.08);
-            transform: translateY(-1px);
-        }
-        .modal-mask {
-            position: fixed;
-            top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(10, 20, 30, 0.6);
-            backdrop-filter: blur(6px);
-            z-index: 1000;
-            visibility: hidden;
-            opacity: 0;
-            transition: opacity 0.3s;
-        }
+        .editable-name { background: #fffaf0; padding: 0.35rem 1rem; border-radius: 2rem; cursor: pointer; display: inline-block; font-weight: 550; color: #4a3a1a; border: 1px solid #f0dbb0; transition: all 0.2s ease; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+        .editable-name:hover { background: #fff6e0; border-color: #e8c882; box-shadow: 0 3px 8px rgba(0,0,0,0.08); transform: translateY(-1px); }
+        .modal-mask { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10, 20, 30, 0.6); backdrop-filter: blur(6px); z-index: 1000; visibility: hidden; opacity: 0; transition: opacity 0.3s; }
         .modal-mask.active { visibility: visible; opacity: 1; }
-        .modal-container {
-            position: fixed;
-            background: #ffffff;
-            border-radius: var(--radius-xl);
-            box-shadow: 0 30px 60px rgba(0,0,0,0.25);
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-            min-width: 340px;
-            min-height: 320px;
-            z-index: 1001;
-            border: 1px solid rgba(0,0,0,0.06);
-        }
-        .modal-header {
-            padding: 1rem 1.5rem;
-            background: #f9fbfd;
-            border-bottom: 1px solid #e2eaf2;
-            font-weight: 700;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            cursor: move;
-            user-select: none;
-            color: var(--text-main);
-        }
+        .modal-container { position: fixed; background: #ffffff; border-radius: var(--radius-xl); box-shadow: 0 30px 60px rgba(0,0,0,0.25); display: flex; flex-direction: column; overflow: hidden; min-width: 340px; min-height: 320px; z-index: 1001; border: 1px solid rgba(0,0,0,0.06); }
+        .modal-header { padding: 1rem 1.5rem; background: #f9fbfd; border-bottom: 1px solid #e2eaf2; font-weight: 700; display: flex; justify-content: space-between; align-items: center; cursor: move; user-select: none; color: var(--text-main); }
         .modal-body { flex: 1; overflow-y: auto; padding: 1.2rem; background: white; }
-        .resize-corner {
-            position: absolute;
-            bottom: 10px; right: 10px;
-            width: 30px; height: 30px;
-            cursor: nw-resize;
-            background: rgba(0,0,0,0.15);
-            border-radius: 8px;
-            z-index: 10;
-            transition: background 0.2s;
-        }
+        .resize-corner { position: absolute; bottom: 10px; right: 10px; width: 30px; height: 30px; cursor: nw-resize; background: rgba(0,0,0,0.15); border-radius: 8px; z-index: 10; transition: background 0.2s; }
         .resize-corner:hover { background: rgba(0,0,0,0.25); }
         .preview-split { display: flex; flex-wrap: wrap; gap: 1rem; }
-        .preview-col {
-            flex: 1; min-width: 220px;
-            background: #fdfdfd;
-            border-radius: var(--radius-md);
-            border: 1px solid #e2edf7;
-            overflow: hidden;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.04);
-        }
-        .preview-col h4 {
-            background: linear-gradient(90deg, #f0f4fa, #ffffff);
-            padding: 0.7rem 1.2rem; margin: 0;
-            font-size: 0.72rem; font-weight: 650;
-            border-bottom: 1px solid #dce5ef;
-            color: var(--text-main);
-        }
+        .preview-col { flex: 1; min-width: 220px; background: #fdfdfd; border-radius: var(--radius-md); border: 1px solid #e2edf7; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.04); }
+        .preview-col h4 { background: linear-gradient(90deg, #f0f4fa, #ffffff); padding: 0.7rem 1.2rem; margin: 0; font-size: 0.72rem; font-weight: 650; border-bottom: 1px solid #dce5ef; color: var(--text-main); }
         .preview-list { flex: 1; overflow-y: auto; font-size: 0.7rem; list-style: none; padding: 0; max-height: 45vh; }
         .preview-list li { padding: 0.6rem 1.2rem; border-bottom: 1px solid #f0f4fa; font-family: 'Fira Code', monospace; word-break: break-all; transition: background 0.15s; }
         .preview-list li:hover { background: #f8faff; }
-        .preset-item {
-            background: white;
-            border: 1px solid #e8edf4;
-            border-radius: var(--radius-md);
-            padding: 1rem; margin-bottom: 0.8rem;
-            transition: all 0.25s ease;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.03);
-        }
-        .preset-item:hover {
-            box-shadow: 0 8px 20px rgba(0,0,0,0.08);
-            border-color: #c8d4e2;
-            transform: translateY(-2px);
-        }
+        .preset-item { background: white; border: 1px solid #e8edf4; border-radius: var(--radius-md); padding: 1rem; margin-bottom: 0.8rem; transition: all 0.25s ease; box-shadow: 0 2px 6px rgba(0,0,0,0.03); }
+        .preset-item:hover { box-shadow: 0 8px 20px rgba(0,0,0,0.08); border-color: #c8d4e2; transform: translateY(-2px); }
         .preset-item-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-        .checkbox-label {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            font-size: 0.72rem;
-            cursor: pointer;
-            color: var(--text-secondary);
-            font-weight: 500;
-        }
-
+        .checkbox-label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.72rem; cursor: pointer; color: var(--text-secondary); font-weight: 500; }
         @media (max-width: 700px) {
             .main-content { padding: 0.9rem; }
             .card { padding: 1rem; }
@@ -650,16 +210,9 @@
         }
         .btn:disabled { opacity: 0.45; pointer-events: none; transform: none; filter: grayscale(0.2); }
         .storage-status { font-size: 0.65rem; color: var(--text-muted); margin-left: 0.6rem; font-weight: 500; }
-        .dirty-indicator {
-            display: none;
-            align-items: center;
-            gap: 4px;
-            font-size: 0.65rem;
-            color: #b06030;
-            font-weight: 600;
-            margin-left: 6px;
-        }
+        .dirty-indicator { display: none; align-items: center; gap: 4px; font-size: 0.65rem; color: #b06030; font-weight: 600; margin-left: 6px; }
         .dirty-indicator.visible { display: inline-flex; }
+        .param-panel input:disabled, .param-panel textarea:disabled, .param-panel button:disabled { opacity: 0.5; cursor: not-allowed; }
     </style>
 </head>
 <body class="theme-ocean">
@@ -672,7 +225,7 @@
         <div class="badge-group">
             <button id="globalResetBtn" class="reset-btn">🔄 初始化所有设置</button>
             <span class="badge green">🔒 纯本地处理 · 会话安全</span>
-            <span class="badge blue">v4.4.0 · 一致性增强版</span>
+            <span class="badge blue">v4.5.0 · 并发安全增强版</span>
             <span id="storageStatus" class="storage-status"></span>
             <div class="theme-selector">
                 <span style="font-size:0.65rem; color:#4a5c6e;">主题:</span>
@@ -729,8 +282,8 @@
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap: wrap;">
                     <button id="previewRenameBtn" class="btn">🔍 预览重命名</button>
-                    <button id="exportFolderBtn" class="btn" style="background:#2b5c8f; color:white; display: none;" title="直接保存到本地文件夹，无需解压">📁 导出到文件夹</button>
-                    <button id="startRenameBtn" class="btn" style="background:#1e7a5a; color:white;">💾 导出ZIP包(已重命名)</button>
+                    <button id="exportFolderBtn" class="btn" style="background:#2b5c8f; color:white; display: none;" title="直接保存到本地文件夹，无需解压；大文件推荐此方式">📁 导出到文件夹</button>
+                    <button id="startRenameBtn" class="btn" style="background:#1e7a5a; color:white;" title="ZIP 导出需在内存中聚合，大文件建议使用“导出到文件夹”">💾 导出ZIP包(已重命名)</button>
                 </div>
             </div>
             <div class="table-wrapper">
@@ -769,11 +322,11 @@
 <script>
     (function() {
         // ==================== 版本与更新说明 ====================
-        const APP_VERSION = '4.4.0';
+        const APP_VERSION = '4.5.0';
         // 更新记录：
-        // v4.4.0 - 状态一致性追踪、应用规则原子化、统一文件名校验、JS预设迁移、多行编辑器、
-        //          相对路径列、IndexedDB超时降级、删除默认预设不复活、忙状态与快照、
-        //          CDN库检测禁用、safeSaveAs、模态框clamp、正则/JS编译复用、表格滚动保持。
+        // v4.5.0 - 修复默认预设改名复活、追加去重、导出快照、串行保存、TXT路径对齐、
+        //          XLSX导出误禁、消息合并、预览路径、JS无超时提示、导出锁、
+        //          ZIP OOM提示、visibilitychange保存、导入预设提示。
 
         // ==================== IndexedDB 配置 ====================
         const DB_NAME = 'FileRenameAppDB';
@@ -1000,46 +553,13 @@
 
         // ==================== 默认 正则 预设库 ====================
         const defaultRegexPresets = [
-            {
-                "name": "移除所有空格",
-                "description": "匹配所有空格并移除",
-                "regex": "\\s+",
-                "replacement": ""
-            },
-            {
-                "name": "空格转下划线",
-                "description": "将空格替换为下划线",
-                "regex": "\\s+",
-                "replacement": "_"
-            },
-            {
-                "name": "删除括号及内容",
-                "description": "删除中英文括号及其内部内容",
-                "regex": "[（(].*?[）)]",
-                "replacement": ""
-            },
-            {
-                "name": "提取纯中文",
-                "description": "删除所有非中文字符，仅保留中文",
-                "regex": "[^\u4e00-\u9fa5]",
-                "replacement": ""
-            },
-            {
-                "name": "删除文件序号前缀",
-                "description": "删除开头的数字序号加分隔符（如 01_、001-）",
-                "regex": "^\\d+[._\\-]",
-                "replacement": ""
-            },
-            {
-                "name": "删除首尾空格",
-                "description": "删除文件名前后的空白字符",
-                "regex": "^\\s+|\\s+$",
-                "replacement": ""
-            }
+            { "name": "移除所有空格", "description": "匹配所有空格并移除", "regex": "\\s+", "replacement": "" },
+            { "name": "空格转下划线", "description": "将空格替换为下划线", "regex": "\\s+", "replacement": "_" },
+            { "name": "删除括号及内容", "description": "删除中英文括号及其内部内容", "regex": "[（(].*?[）)]", "replacement": "" },
+            { "name": "提取纯中文", "description": "删除所有非中文字符，仅保留中文", "regex": "[^\u4e00-\u9fa5]", "replacement": "" },
+            { "name": "删除文件序号前缀", "description": "删除开头的数字序号加分隔符（如 01_、001-）", "regex": "^\\d+[._\\-]", "replacement": "" },
+            { "name": "删除首尾空格", "description": "删除文件名前后的空白字符", "regex": "^\\s+|\\s+$", "replacement": "" }
         ];
-
-        // 旧版内置预设内容，用于迁移
-        const OLD_PREFIX_PRESET_CONTENT = "if (typeof window.__renameCounter === 'undefined') window.__renameCounter = 1;\nconst num = String(window.__renameCounter++).padStart(3, '0');\nreturn num + '_' + name;";
 
         // ==================== 应用状态管理 ====================
         const State = {
@@ -1079,11 +599,13 @@
 
         const debouncedSaveFullStateToDB = debounce(() => {
             saveFullStateToDB();
-        }, 500);
+        }, 300);
 
-        // ==================== 状态持久化 ====================
-        async function saveFullStateToDB() {
-            if (isDbDisabled) return;
+        // ==================== 状态持久化（串行队列，防并发交错） ====================
+        let saveStateInFlight = false;
+        let saveStatePending = false;
+
+        async function performSaveState() {
             try {
                 await dbPut(STORE_SETTINGS, {
                     key: 'ui_state',
@@ -1103,23 +625,40 @@
             } catch (e) {
                 console.warn('UI状态保存失败（不影响运行）', e);
             }
-
             try {
                 await dbPut(STORE_PRESETS, { key: 'js', value: State.jsPresets });
             } catch (e) {
                 console.warn('JS预设保存失败（不影响运行）', e);
             }
-
             try {
                 await dbPut(STORE_PRESETS, { key: 'regex', value: State.regexPresets });
             } catch (e) {
                 console.warn('正则预设保存失败（不影响运行）', e);
             }
-
             try {
                 await dbPut(STORE_PRESETS, { key: 'deleted_defaults', value: State.deletedDefaultPresets });
             } catch (e) {
                 console.warn('已删除默认预设记录保存失败（不影响运行）', e);
+            }
+        }
+
+        async function saveFullStateToDB() {
+            if (isDbDisabled) return;
+            if (saveStateInFlight) {
+                saveStatePending = true;
+                return;
+            }
+            saveStateInFlight = true;
+            try {
+                await performSaveState();
+            } catch (e) {
+                console.warn('保存状态失败', e);
+            } finally {
+                saveStateInFlight = false;
+                if (saveStatePending) {
+                    saveStatePending = false;
+                    saveFullStateToDB();
+                }
             }
         }
 
@@ -1267,7 +806,7 @@
                     const compiledFunction = new Function('return (' + trimmed + ')')();
                     if (typeof compiledFunction === 'function') return compiledFunction;
                 } catch (e) {
-                    // 编译失败，退化为字符串
+                    console.warn('替换函数编译失败，退化为字符串替换', e);
                 }
             }
             return replacementStr;
@@ -1359,6 +898,24 @@
                 const btn = document.getElementById(buttonIds[i]);
                 if (btn) btn.disabled = busy;
             }
+            const checkboxIds = ['overwriteCheckbox', 'preserveStructureCheckbox'];
+            for (let i = 0; i < checkboxIds.length; i++) {
+                const checkbox = document.getElementById(checkboxIds[i]);
+                if (checkbox) checkbox.disabled = busy;
+            }
+            const paramContainer = document.getElementById('paramArea');
+            if (paramContainer) {
+                const interactiveElements = paramContainer.querySelectorAll('input, textarea, button, select');
+                for (let i = 0; i < interactiveElements.length; i++) {
+                    interactiveElements[i].disabled = busy;
+                }
+            }
+            const radioInputs = document.querySelectorAll('input[name="renameMode"]');
+            for (let i = 0; i < radioInputs.length; i++) {
+                radioInputs[i].disabled = busy;
+            }
+            const globalResetBtn = document.getElementById('globalResetBtn');
+            if (globalResetBtn) globalResetBtn.disabled = busy;
             if (!busy) {
                 checkLibrariesAndDisableButtons();
             }
@@ -1375,9 +932,9 @@
                 const btn = document.getElementById('startRenameBtn');
                 if (btn) { btn.disabled = true; btn.title = 'JSZip未加载，无法导出ZIP'; }
             }
-            if (typeof saveAs === 'undefined') {
+            if (typeof saveAs === 'undefined' && typeof XLSX === 'undefined') {
                 const exportMappingBtn = document.getElementById('exportMappingTemplateBtn');
-                if (exportMappingBtn) { exportMappingBtn.disabled = true; exportMappingBtn.title = 'FileSaver未加载，无法保存文件'; }
+                if (exportMappingBtn) { exportMappingBtn.disabled = true; exportMappingBtn.title = 'FileSaver与SheetJS均未加载，无法导出映射'; }
             }
             if (missingLibs.length > 0) {
                 setStatusMessage('⚠️ 部分组件加载失败: ' + missingLibs.join(', ') + ' (请检查网络后刷新)', 'warning');
@@ -1491,9 +1048,6 @@
             } else {
                 srcFileCountSpan.textContent = count + ' 个文件';
             }
-            if (count > 500) {
-                setStatusMessage('⚠️ 当前文件数量 ' + count + '，操作可能较慢，建议分批处理', 'warning');
-            }
         }
 
         // ==================== 参数区域更新 ====================
@@ -1525,7 +1079,7 @@
                 html += '<button id="loadJsFileBtn" class="btn small">📂 加载.js</button>';
                 html += '<button id="saveJsFileBtn" class="btn small">💾 保存脚本</button>';
                 html += '<button id="jsPresetManagerBtn" class="btn primary small">📚 管理脚本预设库</button>';
-                html += '<span style="font-size:0.65rem; color:#b06030;">⚠️ 仅运行可信脚本</span>';
+                html += '<span style="font-size:0.65rem; color:#b06030;">⚠️ 仅运行可信脚本 · 脚本无超时保护，请确保无死循环</span>';
                 html += '</div>';
             }
             paramArea.innerHTML = html;
@@ -1866,11 +1420,31 @@
                     relativePath: file.webkitRelativePath || file.name
                 });
             }
+            let loadedCount = fileItems.length;
+            let duplicateCount = 0;
             if (append) {
-                State.sourceFiles = State.sourceFiles.concat(fileItems);
+                const existingKeys = new Set();
+                for (let i = 0; i < State.sourceFiles.length; i++) {
+                    const existing = State.sourceFiles[i];
+                    existingKeys.add(existing.relativePath + '|' + existing.name);
+                }
+                const dedupedItems = [];
+                for (let i = 0; i < fileItems.length; i++) {
+                    const candidate = fileItems[i];
+                    const key = candidate.relativePath + '|' + candidate.name;
+                    if (existingKeys.has(key)) {
+                        duplicateCount++;
+                        continue;
+                    }
+                    existingKeys.add(key);
+                    dedupedItems.push(candidate);
+                }
+                State.sourceFiles = State.sourceFiles.concat(dedupedItems);
+                loadedCount = dedupedItems.length;
             } else {
                 State.sourceFiles = fileItems;
             }
+
             buildMappingFromFiles(append);
 
             if (!isDbDisabled) {
@@ -1881,8 +1455,18 @@
                 }
             }
 
-            setStatusMessage('📂 已加载 ' + fileItems.length + ' 个文件' + (append ? '（追加）' : '') + ' (仅限当前会话)', 'success');
             updateSrcFileCount();
+
+            const totalCount = State.renameMapping.length;
+            const baseMessage = append
+                ? '📂 已追加 ' + loadedCount + ' 个文件' + (duplicateCount > 0 ? '，跳过 ' + duplicateCount + ' 个重复文件' : '')
+                : '📂 已加载 ' + loadedCount + ' 个文件';
+            const finalMessage = baseMessage + ' (仅限当前会话)';
+            if (totalCount > 500) {
+                setStatusMessage(finalMessage + ' · ⚠️ 共 ' + totalCount + ' 个文件，操作可能较慢，建议分批处理', 'warning');
+            } else {
+                setStatusMessage(finalMessage, duplicateCount > 0 ? 'warning' : 'success');
+            }
         }
 
         function buildMappingFromFiles(preserveExisting) {
@@ -2051,25 +1635,44 @@
             for (let i = 0; i < lines.length; i++) {
                 const line = lines[i].trim();
                 if (line === '' || line.startsWith('#')) continue;
-                if (line.includes('=')) {
-                    const equalIndex = line.indexOf('=');
-                    const oldKey = line.substring(0, equalIndex).trim();
-                    const newValue = line.substring(equalIndex + 1).trim();
-                    if (oldKey && newValue) {
-                        for (let j = 0; j < State.renameMapping.length; j++) {
-                            if (State.renameMapping[j].originalBase === oldKey) {
-                                const validation = validateFinalFilename(newValue, State.renameMapping[j].ext);
-                                if (validation.valid) {
-                                    State.renameMapping[j].newBase = newValue;
-                                    updatedCount++;
-                                }
-                            }
+                let pathPart = '';
+                let mappingPart = line;
+                const pipeIndex = line.indexOf('|');
+                if (pipeIndex > 0) {
+                    pathPart = line.substring(0, pipeIndex).trim();
+                    mappingPart = line.substring(pipeIndex + 1).trim();
+                }
+                const equalIndex = mappingPart.indexOf('=');
+                if (equalIndex === -1) continue;
+                const oldKey = mappingPart.substring(0, equalIndex).trim();
+                const newValue = mappingPart.substring(equalIndex + 1).trim();
+                if (!oldKey || !newValue) continue;
+
+                for (let j = 0; j < State.renameMapping.length; j++) {
+                    const item = State.renameMapping[j];
+                    let matched = false;
+                    if (pathPart) {
+                        const itemPath = item.relativePath.replace(/\\/g, '/');
+                        const itemDir = item.dirPath.replace(/\\/g, '/');
+                        if (itemPath === pathPart || (itemDir && (itemDir + '/' + oldKey) === pathPart) || item.fullName === pathPart) {
+                            matched = true;
+                        }
+                    } else {
+                        if (item.originalBase === oldKey) {
+                            matched = true;
+                        }
+                    }
+                    if (matched) {
+                        const validation = validateFinalFilename(newValue, item.ext);
+                        if (validation.valid) {
+                            item.newBase = newValue;
+                            updatedCount++;
                         }
                     }
                 }
             }
             renderTable();
-            setStatusMessage('📥 文本映射更新了 ' + updatedCount + ' 条记录' + (updatedCount === 0 ? ' (未匹配任何文件，请检查格式：原始主体=新主体)' : ''), updatedCount > 0 ? 'success' : 'warning');
+            setStatusMessage('📥 文本映射更新了 ' + updatedCount + ' 条记录' + (updatedCount === 0 ? ' (未匹配任何文件，请检查格式：原始主体=新主体 或 路径|原始主体=新主体)' : ''), updatedCount > 0 ? 'success' : 'warning');
             saveFullStateToDB();
         }
 
@@ -2084,9 +1687,17 @@
             }
 
             if (format === 'txt') {
-                let content = '# 文件重命名映射模板\n# 格式：原始主体=新主体\n';
+                let content = '# 文件重命名映射模板\n# 格式：无路径：原始主体=新主体；有路径：相对路径|原始主体=新主体\n';
                 for (let i = 0; i < dataRows.length; i++) {
-                    content += dataRows[i][0] + ' = ' + dataRows[i][1] + '\n';
+                    const relativePath = dataRows[i][2];
+                    const originalBase = dataRows[i][0];
+                    const newBase = dataRows[i][1];
+                    const hasPath = relativePath && relativePath !== originalBase && relativePath.indexOf('/') !== -1;
+                    if (hasPath) {
+                        content += relativePath + '|' + originalBase + ' = ' + newBase + '\n';
+                    } else {
+                        content += originalBase + ' = ' + newBase + '\n';
+                    }
                 }
                 const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
                 if (safeSaveAs(blob, 'rename_mapping_all.txt')) {
@@ -2248,6 +1859,38 @@
             return true;
         }
 
+        function markDefaultPresetRenamed(type, originalName, newName) {
+            if (!originalName || originalName === newName) return;
+            const isOriginalDefault = type === 'js'
+                ? defaultJsPresets.some(function(p) { return p.name === originalName; })
+                : defaultRegexPresets.some(function(p) { return p.name === originalName; });
+            if (isOriginalDefault) {
+                if (type === 'js') {
+                    if (State.deletedDefaultPresets.js.indexOf(originalName) === -1) {
+                        State.deletedDefaultPresets.js.push(originalName);
+                    }
+                } else {
+                    if (State.deletedDefaultPresets.regex.indexOf(originalName) === -1) {
+                        State.deletedDefaultPresets.regex.push(originalName);
+                    }
+                }
+            }
+            if (newName) {
+                const isNewNameDefault = type === 'js'
+                    ? defaultJsPresets.some(function(p) { return p.name === newName; })
+                    : defaultRegexPresets.some(function(p) { return p.name === newName; });
+                if (isNewNameDefault) {
+                    if (type === 'js') {
+                        const idx = State.deletedDefaultPresets.js.indexOf(newName);
+                        if (idx !== -1) State.deletedDefaultPresets.js.splice(idx, 1);
+                    } else {
+                        const idx = State.deletedDefaultPresets.regex.indexOf(newName);
+                        if (idx !== -1) State.deletedDefaultPresets.regex.splice(idx, 1);
+                    }
+                }
+            }
+        }
+
         function bindPresetEvents(type) {
             const applyButtons = modalBody.querySelectorAll('.apply-preset');
             for (let i = 0; i < applyButtons.length; i++) {
@@ -2328,6 +1971,7 @@
                     const presets = type === 'js' ? State.jsPresets : State.regexPresets;
                     const preset = presets[index];
                     if (!preset) return;
+                    const originalName = preset.name;
                     const newName = prompt('预设名称', preset.name);
                     if (newName === null) return;
                     const newDesc = prompt('描述', preset.description);
@@ -2340,6 +1984,7 @@
                                 description: newDesc || '',
                                 content: newContent
                             };
+                            markDefaultPresetRenamed('js', originalName, newName);
                             saveFullStateToDB();
                             openPresetManager('js');
                             setStatusMessage('✅ 预设已更新', 'success');
@@ -2355,6 +2000,7 @@
                             regex: newRegex,
                             replacement: newReplacement
                         };
+                        markDefaultPresetRenamed('regex', originalName, newName);
                         saveFullStateToDB();
                         renderPresetManager('regex');
                         setStatusMessage('✅ 预设已更新', 'success');
@@ -2375,6 +2021,8 @@
                         const desc = prompt('输入描述（可选）') || '';
                         showTextEditorModal('输入脚本内容', 'return name;', '输入脚本内容', function(content) {
                             State.jsPresets.push({ name: name, description: desc, content: content });
+                            const defaultIdx = State.deletedDefaultPresets.js.indexOf(name);
+                            if (defaultIdx !== -1) State.deletedDefaultPresets.js.splice(defaultIdx, 1);
                             saveFullStateToDB();
                             openPresetManager('js');
                             setStatusMessage('➕ 已添加新预设: ' + name, 'success');
@@ -2408,6 +2056,7 @@
                                 saveFullStateToDB();
                                 renderPresetManager('js');
                                 setStatusMessage('📂 已导入 ' + imported.length + ' 个JS预设', 'success');
+                                alert('已导入 ' + imported.length + ' 个 JS 预设。\n\n提示：如果导入的预设不包含默认预设，刷新页面后默认预设会自动补回。如需完全替换，请先删除对应默认预设或使用"重置为默认"后再调整。');
                             } catch (err) {
                                 alert('解析JSON失败: ' + err.message);
                             }
@@ -2442,6 +2091,8 @@
                         const replacement = prompt('输入替换文本', '');
                         if (replacement !== null) {
                             State.regexPresets.push({ name: name, description: desc, regex: regex, replacement: replacement });
+                            const defaultIdx = State.deletedDefaultPresets.regex.indexOf(name);
+                            if (defaultIdx !== -1) State.deletedDefaultPresets.regex.splice(defaultIdx, 1);
                             saveFullStateToDB();
                             renderPresetManager('regex');
                             setStatusMessage('➕ 已添加新正则预设: ' + name, 'success');
@@ -2475,6 +2126,7 @@
                                 saveFullStateToDB();
                                 renderPresetManager('regex');
                                 setStatusMessage('📂 已导入 ' + imported.length + ' 个正则预设', 'success');
+                                alert('已导入 ' + imported.length + ' 个正则预设。\n\n提示：如果导入的预设不包含默认预设，刷新页面后默认预设会自动补回。如需完全替换，请先删除对应默认预设或使用"重置为默认"后再调整。');
                             } catch (err) {
                                 alert('解析JSON失败: ' + err.message);
                             }
@@ -2515,8 +2167,10 @@
             let newListHTML = '';
             for (let i = 0; i < State.renameMapping.length; i++) {
                 const item = State.renameMapping[i];
-                originalListHTML += '<li>📄 ' + escapeHtml(item.fullName) + '</li>';
-                newListHTML += '<li>✏️ ' + escapeHtml(item.newBase + item.ext) + '</li>';
+                const displayOriginal = item.relativePath && item.relativePath !== item.fullName ? item.relativePath : item.fullName;
+                originalListHTML += '<li>📄 ' + escapeHtml(displayOriginal) + '</li>';
+                const newPath = item.dirPath ? item.dirPath + '/' + item.newBase + item.ext : item.newBase + item.ext;
+                newListHTML += '<li>✏️ ' + escapeHtml(newPath) + '</li>';
             }
             modalBody.innerHTML = '<div class="preview-split">' +
                 '<div class="preview-col"><h4>📄 源文件名 (' + State.renameMapping.length + ')</h4><ul class="preview-list" id="originalPreviewList">' + originalListHTML + '</ul></div>' +
@@ -2560,6 +2214,8 @@
 
             setBusyState(true);
             try {
+                const preserveStructureSnapshot = State.preserveStructure;
+                const overwriteSnapshot = State.overwrite;
                 const snapshot = State.renameMapping.map(function(item) {
                     return {
                         originalBase: item.originalBase,
@@ -2581,7 +2237,7 @@
                     const newFullName = item.newBase + item.ext;
                     let zipPath = newFullName;
 
-                    if (State.preserveStructure && item.dirPath) {
+                    if (preserveStructureSnapshot && item.dirPath) {
                         const normalizedDir = item.dirPath.replace(/\\/g, '/');
                         const cleanParts = normalizedDir.split('/').map(function(part) {
                             return safePathComponent(part);
@@ -2596,7 +2252,7 @@
                         continue;
                     }
 
-                    if (zip.file(zipPath) && !State.overwrite) {
+                    if (zip.file(zipPath) && !overwriteSnapshot) {
                         skippedFiles.push(item.fullName + ' (ZIP中已存在同名文件)');
                         continue;
                     }
@@ -2654,6 +2310,8 @@
             setBusyState(true);
             try {
                 const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+                const preserveStructureSnapshot = State.preserveStructure;
+                const overwriteSnapshot = State.overwrite;
                 const snapshot = State.renameMapping.map(function(item) {
                     return {
                         originalBase: item.originalBase,
@@ -2683,7 +2341,7 @@
 
                     let targetDirHandle = dirHandle;
 
-                    if (State.preserveStructure && item.dirPath) {
+                    if (preserveStructureSnapshot && item.dirPath) {
                         const normalizedDir = item.dirPath.replace(/\\/g, '/');
                         const cleanParts = normalizedDir.split('/').map(function(part) {
                             return safePathComponent(part);
@@ -2712,7 +2370,7 @@
                     let fileHandle = null;
                     try {
                         fileHandle = await targetDirHandle.getFileHandle(newFullName);
-                        if (!State.overwrite) {
+                        if (!overwriteSnapshot) {
                             skippedFiles.push(item.fullName + ' (目标文件夹中已存在同名文件)');
                             continue;
                         }
@@ -3052,8 +2710,6 @@
                 document.getElementById('exportFolderBtn').style.display = 'inline-flex';
             }
 
-            // ==================== 事件绑定 ====================
-
             document.getElementById('selectSourceBtn').addEventListener('click', function() {
                 if (State.isBusy) return;
                 const fileInput = document.createElement('input');
@@ -3119,7 +2775,7 @@
 
             document.getElementById('pasteMappingBtn').addEventListener('click', function() {
                 if (State.isBusy) return;
-                showTextEditorModal('粘贴映射文本', '', '每行格式：原始主体=新主体', function(text) {
+                showTextEditorModal('粘贴映射文本', '', '每行格式：原始主体=新主体 或 相对路径|原始主体=新主体', function(text) {
                     if (text && text.trim() !== '') {
                         applyMappingFromText(text);
                     }
@@ -3218,6 +2874,12 @@
                 }
             });
 
+            document.addEventListener('visibilitychange', function() {
+                if (document.visibilityState === 'hidden') {
+                    saveFullStateToDB().catch(function() {});
+                }
+            });
+
             initModalDragResize();
             initColumnResizing();
 
@@ -3235,7 +2897,7 @@
         });
 
         window.addEventListener('beforeunload', function() {
-            if (db) {
+            if (db && !isDbDisabled) {
                 try {
                     saveFullStateToDB().catch(function() {});
                 } catch (e) {}
