@@ -3,15 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover, maximum-scale=1.0">
-    <title>文件批量重命名专家 · 专业增强版 v4.3.5</title>
+    <title>文件批量重命名专家 · 专业增强版 v4.4.0</title>
     <!--
     ============================================
-    更新说明 (v4.3.5)：
-    1. 【性能飞跃】重构“导出到文件夹”写入逻辑，采用原生流式写入（Streaming Write），彻底解决大文件导出时的内存溢出（OOM）隐患，速度大幅提升。
-    2. 【体验优化】引入防抖（Debounce）机制，优化高频输入时的 IndexedDB 持久化性能，杜绝低端设备上的打字卡顿。
-    3. 【兼容增强】强化路径安全过滤，完美避开 Windows 系统保留字（如 CON、NUL 等）导致的文件写入失败异常。
-    4. 【健壮性】增加对第三方 CDN 核心库（JSZip/XLSX/FileSaver）的启动加载检测，异常时在状态栏提供明确提示，不影响核心流程使用。
-    5. 【完全兼容】保留所有历史功能与极简降级机制，代码结构完整详尽，无需担心并发或数据丢失。
+    更新说明 (v4.4.0)：
+    1. 【状态一致性】新增"规则未应用"状态追踪（parametersDirty），预览/导出前会弹窗确认是否先应用当前规则，杜绝参数区与映射表不一致。
+    2. 【原子性】应用规则改为全量计算 + 统一校验 + 一次性提交，避免部分成功部分失败；正则/JS规则只编译一次，提升大批量效率。
+    3. 【统一安全校验】新增 validateFinalFilename，对最终完整文件名校验 Windows 保留字、非法字符、尾点/空格、长度；导出前检测重复名与路径碰撞。
+    4. 【脚本预设】修复内置"添加序号前缀(从1开始)"与 sanitize 冲突，改用 index/counter 参数；加载时自动迁移旧版内置预设。
+    5. 【交互优化】粘贴映射与 JS 预设编辑改用多行模态编辑器；映射表新增"相对路径"列，导入/导出映射支持路径列，解决同名主体歧义。
+    6. 【健壮性】IndexedDB 打开增加超时降级；预设导入增加结构校验；删除默认预设不再复活（deletedDefaultPresets 持久化）；重置操作等待数据库关闭。
+    7. 【并发保护】导出/应用期间锁定关键操作（setBusyState），使用数据快照，避免中途变更导致不一致。
+    8. 【兼容性】CDN缺失时禁用相关按钮并准确提示；统一 safeSaveAs；模态框窗口缩放自动 clamp；app-shell 支持 100dvh。
+    9. 【性能】表格渲染保持滚动位置；正则/JS规则编译复用；大列表渲染优化。
+    10.【功能增强】新增"选择文件""追加文件"按钮；ZIP与文件夹导出策略统一；保留所有历史功能与极简降级机制。
     ============================================
     -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232A9D8F' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E">
@@ -183,6 +188,7 @@
             display: flex;
             flex-direction: column;
             height: 100vh;
+            height: 100dvh;
             width: 100%;
             max-width: 1200px;
             background: var(--bg-card);
@@ -490,7 +496,7 @@
             border-collapse: collapse;
             font-size: 0.72rem;
             table-layout: fixed;
-            min-width: 580px;
+            min-width: 720px;
         }
         .file-table th {
             background: #f7faff;
@@ -563,7 +569,7 @@
             display: flex;
             flex-direction: column;
             overflow: hidden;
-            min-width: 360px;
+            min-width: 340px;
             min-height: 320px;
             z-index: 1001;
             border: 1px solid rgba(0,0,0,0.06);
@@ -644,6 +650,16 @@
         }
         .btn:disabled { opacity: 0.45; pointer-events: none; transform: none; filter: grayscale(0.2); }
         .storage-status { font-size: 0.65rem; color: var(--text-muted); margin-left: 0.6rem; font-weight: 500; }
+        .dirty-indicator {
+            display: none;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.65rem;
+            color: #b06030;
+            font-weight: 600;
+            margin-left: 6px;
+        }
+        .dirty-indicator.visible { display: inline-flex; }
     </style>
 </head>
 <body class="theme-ocean">
@@ -651,12 +667,12 @@
     <header class="app-header">
         <div class="header-brand">
             <h1>🎯 文件批量重命名专家</h1>
-            <span class="header-subtitle">智能前缀 · 正则替换 · JS脚本 · 预设库 · 映射模板 (XLSX/CSV)</span>
+            <span class="header-subtitle">智能前缀 · 正则替换 · JS脚本 · 预设库 · 映射模板 (XLSX/CSV) · 路径感知</span>
         </div>
         <div class="badge-group">
             <button id="globalResetBtn" class="reset-btn">🔄 初始化所有设置</button>
             <span class="badge green">🔒 纯本地处理 · 会话安全</span>
-            <span class="badge blue">v4.3.5 · 极速流式版</span>
+            <span class="badge blue">v4.4.0 · 一致性增强版</span>
             <span id="storageStatus" class="storage-status"></span>
             <div class="theme-selector">
                 <span style="font-size:0.65rem; color:#4a5c6e;">主题:</span>
@@ -672,7 +688,9 @@
         <div class="card">
             <div class="card-header">📂 1. 源文件来源</div>
             <div class="flex-row">
-                <button id="selectSourceBtn" class="btn primary">📎 选择文件夹 / 多文件</button>
+                <button id="selectSourceBtn" class="btn primary">📁 选择文件夹</button>
+                <button id="selectFilesBtn" class="btn">📎 选择文件</button>
+                <button id="appendFilesBtn" class="btn">➕ 追加文件</button>
                 <button id="clearFilesBtn" class="btn small" style="background:#ffe0d9; color:#b45a3b; border-color:#f5c6b8;">🗑️ 清空所有文件</button>
                 <span id="srcFileCount" class="badge-count">未选择任何文件</span>
                 <span style="font-size:0.7rem; color:#537a9a;">支持深层目录</span>
@@ -700,17 +718,17 @@
         </div>
         <div class="card">
             <div class="card-header">📋 3. 文件名映射表 <span style="font-size:0.7rem; font-weight:400; color:#5a7184;">(双击新文件名单元格可编辑 | 拖拽表头竖线调节列宽)</span></div>
-            <div style="font-size:0.7rem; margin-bottom: 0.5rem; color:#6082a0;">💡 导入映射支持 XLSX / CSV / 标准模板（含"原始主体""新文件名主体"列）自动匹配 | 列宽拖拽后自动保存</div>
+            <div style="font-size:0.7rem; margin-bottom: 0.5rem; color:#6082a0;">💡 导入映射支持 XLSX / CSV / 标准模板（含"原始主体""新文件名主体""相对路径"列）自动匹配 | 列宽拖拽后自动保存</div>
             <div class="flex-between" style="margin-bottom:0.5rem;">
                 <div style="display:flex; flex-wrap:wrap; gap:8px;">
                     <button id="applyRuleBtn" class="btn primary">✨ 应用当前规则到全部</button>
+                    <span id="ruleDirtyIndicator" class="dirty-indicator">⚠️ 参数已修改，尚未应用</span>
                     <button id="importMappingBtn" class="btn">📄 导入映射文件</button>
                     <button id="pasteMappingBtn" class="btn">📋 粘贴映射文本</button>
                     <button id="exportMappingTemplateBtn" class="btn btn-mapping">📎 导出映射</button>
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap: wrap;">
                     <button id="previewRenameBtn" class="btn">🔍 预览重命名</button>
-                    <!-- 新增直接导出到文件夹的按钮 -->
                     <button id="exportFolderBtn" class="btn" style="background:#2b5c8f; color:white; display: none;" title="直接保存到本地文件夹，无需解压">📁 导出到文件夹</button>
                     <button id="startRenameBtn" class="btn" style="background:#1e7a5a; color:white;">💾 导出ZIP包(已重命名)</button>
                 </div>
@@ -718,7 +736,7 @@
             <div class="table-wrapper">
                 <table class="file-table" id="fileTable">
                     <colgroup id="tableColGroup">
-                        <col style="width:25%"><col style="width:25%"><col style="width:25%"><col style="width:25%">
+                        <col style="width:22%"><col style="width:20%"><col style="width:10%"><col style="width:26%"><col style="width:22%">
                     </colgroup>
                     <thead>
                         <tr>
@@ -726,6 +744,7 @@
                             <th data-col-index="1">📝 原始主体<div class="resize-handle"></div></th>
                             <th data-col-index="2">🔧 扩展名<div class="resize-handle"></div></th>
                             <th data-col-index="3">✨ 新文件名主体<div class="resize-handle"></div></th>
+                            <th data-col-index="4">📁 相对路径<div class="resize-handle"></div></th>
                         </tr>
                     </thead>
                     <tbody id="tableBody"></tbody>
@@ -750,19 +769,21 @@
 <script>
     (function() {
         // ==================== 版本与更新说明 ====================
-        const APP_VERSION = '4.3.5';
+        const APP_VERSION = '4.4.0';
         // 更新记录：
-        // v4.3.5 - 重构写入逻辑采用原生流式写入，引入防抖机制优化高频输入性能，强化路径安全过滤，增加核心库加载检测。
+        // v4.4.0 - 状态一致性追踪、应用规则原子化、统一文件名校验、JS预设迁移、多行编辑器、
+        //          相对路径列、IndexedDB超时降级、删除默认预设不复活、忙状态与快照、
+        //          CDN库检测禁用、safeSaveAs、模态框clamp、正则/JS编译复用、表格滚动保持。
 
         // ==================== IndexedDB 配置 ====================
         const DB_NAME = 'FileRenameAppDB';
         const DB_VERSION = 1;
         const STORE_SETTINGS = 'settings';
         const STORE_PRESETS = 'presets';
-        const STORE_FILES = 'files_cache'; 
+        const STORE_FILES = 'files_cache';
 
         let db = null;
-        let isDbDisabled = false; 
+        let isDbDisabled = false;
 
         async function openDB() {
             if (isDbDisabled) {
@@ -772,6 +793,16 @@
                 return db;
             }
             return new Promise((resolve, reject) => {
+                let settled = false;
+                const timeoutId = setTimeout(() => {
+                    if (!settled) {
+                        settled = true;
+                        isDbDisabled = true;
+                        console.warn('IndexedDB 打开超时，已切换为纯内存模式');
+                        reject(new Error('IndexedDB 打开超时，已切换为纯内存模式'));
+                    }
+                }, 5000);
+
                 try {
                     const request = indexedDB.open(DB_NAME, DB_VERSION);
                     request.onupgradeneeded = (event) => {
@@ -792,6 +823,12 @@
                         }
                     };
                     request.onsuccess = (event) => {
+                        if (settled) {
+                            try { event.target.result.close(); } catch (e) {}
+                            return;
+                        }
+                        settled = true;
+                        clearTimeout(timeoutId);
                         db = event.target.result;
                         db.onversionchange = () => {
                             db.close();
@@ -800,21 +837,34 @@
                         resolve(db);
                     };
                     request.onerror = (event) => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timeoutId);
                         console.warn('IndexedDB 打开失败:', event.target.error);
                         isDbDisabled = true;
-                        reject(event.target.error);
+                        reject(event.target.error || new Error('IndexedDB 打开失败'));
                     };
                     request.onblocked = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timeoutId);
                         console.warn('数据库连接被阻塞，可能存在旧标签页占用。');
+                        isDbDisabled = true;
+                        reject(new Error('数据库连接被阻塞，已切换为纯内存模式'));
                     };
                 } catch (e) {
-                    isDbDisabled = true;
-                    reject(e);
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timeoutId);
+                        isDbDisabled = true;
+                        reject(e);
+                    }
                 }
             });
         }
 
         async function dbPut(storeName, data) {
+            if (isDbDisabled) throw new Error('数据库已禁用');
             if (!db) await openDB();
             return new Promise((resolve, reject) => {
                 try {
@@ -829,6 +879,7 @@
             });
         }
         async function dbGet(storeName, key) {
+            if (isDbDisabled) throw new Error('数据库已禁用');
             if (!db) await openDB();
             return new Promise((resolve, reject) => {
                 try {
@@ -843,6 +894,7 @@
             });
         }
         async function dbClearStore(storeName) {
+            if (isDbDisabled) throw new Error('数据库已禁用');
             if (!db) await openDB();
             return new Promise((resolve, reject) => {
                 try {
@@ -921,8 +973,8 @@
             },
             {
                 "name": "添加序号前缀(从1开始)",
-                "description": "使用全局计数器添加3位序号前缀",
-                "content": "if (typeof window.__renameCounter === 'undefined') window.__renameCounter = 1;\nconst num = String(window.__renameCounter++).padStart(3, '0');\nreturn num + '_' + name;"
+                "description": "使用每次应用规则时重置的计数器添加3位序号前缀",
+                "content": "counter.value++;\nconst num = String(counter.value).padStart(3, '0');\nreturn num + '_' + name;"
             },
             {
                 "name": "删除所有数字",
@@ -986,6 +1038,9 @@
             }
         ];
 
+        // 旧版内置预设内容，用于迁移
+        const OLD_PREFIX_PRESET_CONTENT = "if (typeof window.__renameCounter === 'undefined') window.__renameCounter = 1;\nconst num = String(window.__renameCounter++).padStart(3, '0');\nreturn num + '_' + name;";
+
         // ==================== 应用状态管理 ====================
         const State = {
             jsPresets: [],
@@ -1002,8 +1057,11 @@
             jsScriptContent: 'return name.replace(/\\s+/g, \'_\').toLowerCase();',
             overwrite: false,
             preserveStructure: false,
-            columnWidths: [25, 25, 25, 25],
-            theme: 'ocean'
+            columnWidths: [22, 20, 10, 26, 22],
+            theme: 'ocean',
+            parametersDirty: false,
+            isBusy: false,
+            deletedDefaultPresets: { js: [], regex: [] }
         };
 
         // ==================== 防抖工具函数 ====================
@@ -1019,7 +1077,6 @@
             };
         }
 
-        // 定义防抖后的保存函数
         const debouncedSaveFullStateToDB = debounce(() => {
             saveFullStateToDB();
         }, 500);
@@ -1041,7 +1098,7 @@
                     overwrite: State.overwrite,
                     preserveStructure: State.preserveStructure,
                     columnWidths: State.columnWidths,
-                    theme: State.theme,
+                    theme: State.theme
                 });
             } catch (e) {
                 console.warn('UI状态保存失败（不影响运行）', e);
@@ -1058,6 +1115,22 @@
             } catch (e) {
                 console.warn('正则预设保存失败（不影响运行）', e);
             }
+
+            try {
+                await dbPut(STORE_PRESETS, { key: 'deleted_defaults', value: State.deletedDefaultPresets });
+            } catch (e) {
+                console.warn('已删除默认预设记录保存失败（不影响运行）', e);
+            }
+        }
+
+        function migrateDefaultJsPresets(presets) {
+            if (!Array.isArray(presets)) return presets;
+            for (let i = 0; i < presets.length; i++) {
+                if (presets[i] && presets[i].name === '添加序号前缀(从1开始)' && typeof presets[i].content === 'string' && presets[i].content.indexOf('window.__renameCounter') !== -1) {
+                    presets[i].content = "counter.value++;\nconst num = String(counter.value).padStart(3, '0');\nreturn num + '_' + name;";
+                }
+            }
+            return presets;
         }
 
         async function loadStateFromDB() {
@@ -1075,16 +1148,26 @@
                     State.jsScriptContent = ui.jsScriptContent || State.jsScriptContent;
                     State.overwrite = !!ui.overwrite;
                     State.preserveStructure = !!ui.preserveStructure;
-                    State.columnWidths = ui.columnWidths || [25,25,25,25];
+                    State.columnWidths = (Array.isArray(ui.columnWidths) && ui.columnWidths.length === 5) ? ui.columnWidths : [22, 20, 10, 26, 22];
                     State.theme = ui.theme || 'ocean';
                 }
+
+                const deletedData = await dbGet(STORE_PRESETS, 'deleted_defaults');
+                if (deletedData && deletedData.value && typeof deletedData.value === 'object') {
+                    State.deletedDefaultPresets = {
+                        js: Array.isArray(deletedData.value.js) ? deletedData.value.js : [],
+                        regex: Array.isArray(deletedData.value.regex) ? deletedData.value.regex : []
+                    };
+                }
+
                 const jsData = await dbGet(STORE_PRESETS, 'js');
                 if (jsData && Array.isArray(jsData.value)) {
-                    const userJsPresets = jsData.value;
+                    const userJsPresets = migrateDefaultJsPresets(jsData.value);
                     const defaultJs = JSON.parse(JSON.stringify(defaultJsPresets));
                     const userJsNames = new Set(userJsPresets.map(function(p) { return p.name; }));
+                    const deletedJsNames = new Set(State.deletedDefaultPresets.js);
                     for (let i = 0; i < defaultJs.length; i++) {
-                        if (!userJsNames.has(defaultJs[i].name)) {
+                        if (!userJsNames.has(defaultJs[i].name) && !deletedJsNames.has(defaultJs[i].name)) {
                             userJsPresets.push(defaultJs[i]);
                         }
                     }
@@ -1092,13 +1175,15 @@
                 } else {
                     State.jsPresets = JSON.parse(JSON.stringify(defaultJsPresets));
                 }
+
                 const regexData = await dbGet(STORE_PRESETS, 'regex');
                 if (regexData && Array.isArray(regexData.value)) {
                     const userRegexPresets = regexData.value;
                     const defaultRegex = JSON.parse(JSON.stringify(defaultRegexPresets));
                     const userRegexNames = new Set(userRegexPresets.map(function(p) { return p.name; }));
+                    const deletedRegexNames = new Set(State.deletedDefaultPresets.regex);
                     for (let i = 0; i < defaultRegex.length; i++) {
-                        if (!userRegexNames.has(defaultRegex[i].name)) {
+                        if (!userRegexNames.has(defaultRegex[i].name) && !deletedRegexNames.has(defaultRegex[i].name)) {
                             userRegexPresets.push(defaultRegex[i]);
                         }
                     }
@@ -1137,12 +1222,34 @@
             return true;
         }
 
+        function validateFinalFilename(baseName, extension) {
+            const fullName = (baseName || '') + (extension || '');
+            if (!fullName || typeof fullName !== 'string') {
+                return { valid: false, reason: '文件名为空' };
+            }
+            if (!baseName || !String(baseName).trim()) {
+                return { valid: false, reason: '文件名主体为空' };
+            }
+            if (/[\\/*?:"<>|\x00-\x1f]/.test(fullName)) {
+                return { valid: false, reason: '包含非法字符' };
+            }
+            if (fullName.endsWith('.') || fullName.endsWith(' ')) {
+                return { valid: false, reason: '文件名不能以点或空格结尾' };
+            }
+            if (fullName.length > 255) {
+                return { valid: false, reason: '文件名过长（超过255字符）' };
+            }
+            const winReserved = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i;
+            if (winReserved.test(fullName)) {
+                return { valid: false, reason: 'Windows保留文件名' };
+            }
+            return { valid: true };
+        }
+
         function safePathComponent(comp) {
             if (!comp) return '';
-            let cleaned = comp.replace(/\.\./g, '').replace(/[\\/]/g, '');
+            let cleaned = String(comp).replace(/\.\./g, '').replace(/[\\/]/g, '');
             cleaned = cleaned.replace(/^\/+/, '').trim();
-            
-            // 规避 Windows 保留字
             const winReserved = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i;
             if (winReserved.test(cleaned)) {
                 cleaned = '_' + cleaned;
@@ -1151,11 +1258,16 @@
         }
 
         function getReplaceFunctionOrString(replacementStr) {
-            if (typeof replacementStr === 'string' && /^\s*match\s*=>/.test(replacementStr)) {
+            if (typeof replacementStr !== 'string') return replacementStr;
+            const trimmed = replacementStr.trim();
+            if (!trimmed) return replacementStr;
+            const looksLikeFunction = /^(match\s*=>|\(\s*match\s*\)\s*=>|function\s*\(|\(\s*[a-zA-Z_$][\w$]*\s*(,\s*[a-zA-Z_$][\w$]*\s*)*\)\s*=>|[a-zA-Z_$][\w$]*\s*=>)/.test(trimmed);
+            if (looksLikeFunction) {
                 try {
-                    return new Function('match', 'return (' + replacementStr + ')(match)');
-                } catch(e) {
-                    return replacementStr;
+                    const compiledFunction = new Function('return (' + trimmed + ')')();
+                    if (typeof compiledFunction === 'function') return compiledFunction;
+                } catch (e) {
+                    // 编译失败，退化为字符串
                 }
             }
             return replacementStr;
@@ -1189,6 +1301,90 @@
             return scriptContent;
         }
 
+        function safeSaveAs(blob, filename) {
+            if (typeof saveAs === 'undefined') {
+                alert('文件保存库(FileSaver)未加载，无法保存文件。请检查网络连接并刷新页面后重试。');
+                return false;
+            }
+            try {
+                saveAs(blob, filename);
+                return true;
+            } catch (e) {
+                alert('保存文件失败: ' + e.message);
+                return false;
+            }
+        }
+
+        function detectDuplicateFilenames(mapping, preserveStructure) {
+            const seen = new Map();
+            const duplicates = [];
+            for (let i = 0; i < mapping.length; i++) {
+                const item = mapping[i];
+                const fullName = item.newBase + item.ext;
+                let key;
+                if (preserveStructure) {
+                    const dirParts = (item.dirPath || '').replace(/\\/g, '/').split('/').filter(function(part) { return part.length > 0; }).map(safePathComponent);
+                    key = dirParts.concat([fullName]).join('/');
+                } else {
+                    key = fullName;
+                }
+                if (seen.has(key)) {
+                    duplicates.push({ fullName: fullName, path: key });
+                } else {
+                    seen.set(key, i);
+                }
+            }
+            return duplicates;
+        }
+
+        function setStatusMessage(message, type) {
+            const statusSpan = document.getElementById('renameStatus');
+            if (!statusSpan) return;
+            statusSpan.textContent = message;
+            if (type === 'error') {
+                statusSpan.style.color = '#b23b3b';
+            } else if (type === 'success') {
+                statusSpan.style.color = '#1e7a5a';
+            } else if (type === 'warning') {
+                statusSpan.style.color = '#b06030';
+            } else {
+                statusSpan.style.color = '';
+            }
+        }
+
+        function setBusyState(busy) {
+            State.isBusy = busy;
+            const buttonIds = ['selectSourceBtn', 'selectFilesBtn', 'appendFilesBtn', 'clearFilesBtn', 'previewRenameBtn', 'startRenameBtn', 'exportFolderBtn', 'importMappingBtn', 'pasteMappingBtn', 'exportMappingTemplateBtn'];
+            for (let i = 0; i < buttonIds.length; i++) {
+                const btn = document.getElementById(buttonIds[i]);
+                if (btn) btn.disabled = busy;
+            }
+            if (!busy) {
+                checkLibrariesAndDisableButtons();
+            }
+            updateApplyButtonState();
+        }
+
+        function checkLibrariesAndDisableButtons() {
+            const missingLibs = [];
+            if (typeof JSZip === 'undefined') missingLibs.push('JSZip');
+            if (typeof saveAs === 'undefined') missingLibs.push('FileSaver');
+            if (typeof XLSX === 'undefined') missingLibs.push('SheetJS');
+
+            if (typeof JSZip === 'undefined') {
+                const btn = document.getElementById('startRenameBtn');
+                if (btn) { btn.disabled = true; btn.title = 'JSZip未加载，无法导出ZIP'; }
+            }
+            if (typeof saveAs === 'undefined') {
+                const exportMappingBtn = document.getElementById('exportMappingTemplateBtn');
+                if (exportMappingBtn) { exportMappingBtn.disabled = true; exportMappingBtn.title = 'FileSaver未加载，无法保存文件'; }
+            }
+            if (missingLibs.length > 0) {
+                setStatusMessage('⚠️ 部分组件加载失败: ' + missingLibs.join(', ') + ' (请检查网络后刷新)', 'warning');
+            }
+            return missingLibs;
+        }
+
         // ==================== DOM 元素引用 ====================
         const tableBody = document.getElementById('tableBody');
         const paramArea = document.getElementById('paramArea');
@@ -1199,41 +1395,77 @@
         const modalTitle = document.getElementById('modalTitle');
         const modalBody = document.getElementById('globalModalBody');
         let currentModalType = null;
-        
+
         // ==================== 表格渲染 ====================
         function renderTable() {
+            const wrapper = document.querySelector('.table-wrapper');
+            const savedScrollTop = wrapper ? wrapper.scrollTop : 0;
+
             tableBody.innerHTML = '';
             if (!State.renameMapping.length) {
                 const row = tableBody.insertRow();
                 const cell = row.insertCell(0);
-                cell.colSpan = 4;
+                cell.colSpan = 5;
                 cell.textContent = '📭 暂无文件，请先选择源文件';
                 cell.style.textAlign = 'center';
                 cell.style.padding = '1.5rem';
+                if (wrapper) wrapper.scrollTop = 0;
                 return;
             }
+
+            const fragment = document.createDocumentFragment();
             for (let i = 0; i < State.renameMapping.length; i++) {
                 const item = State.renameMapping[i];
-                const row = tableBody.insertRow();
-                row.insertCell(0).textContent = item.fullName;
-                row.insertCell(1).textContent = item.originalBase;
-                row.insertCell(2).textContent = item.ext;
-                const newBaseCell = row.insertCell(3);
-                const span = document.createElement('span');
-                span.className = 'editable-name';
-                span.textContent = item.newBase;
-                span.title = '双击编辑新文件名主体';
-                span.addEventListener('dblclick', (function(index) {
+                const row = document.createElement('tr');
+
+                const cell0 = document.createElement('td');
+                cell0.textContent = item.fullName;
+                cell0.title = item.fullName;
+                row.appendChild(cell0);
+
+                const cell1 = document.createElement('td');
+                cell1.textContent = item.originalBase;
+                row.appendChild(cell1);
+
+                const cell2 = document.createElement('td');
+                cell2.textContent = item.ext;
+                row.appendChild(cell2);
+
+                const cell3 = document.createElement('td');
+                const editableSpan = document.createElement('span');
+                editableSpan.className = 'editable-name';
+                editableSpan.textContent = item.newBase;
+                editableSpan.title = '双击编辑新文件名主体';
+                editableSpan.addEventListener('dblclick', (function(index) {
                     return function() {
                         editNewBase(index);
                     };
                 })(i));
-                newBaseCell.appendChild(span);
+                cell3.appendChild(editableSpan);
+                row.appendChild(cell3);
+
+                const cell4 = document.createElement('td');
+                cell4.textContent = item.relativePath || '-';
+                cell4.title = item.relativePath || '';
+                cell4.style.fontSize = '0.65rem';
+                cell4.style.color = '#6a7f92';
+                row.appendChild(cell4);
+
+                fragment.appendChild(row);
             }
+            tableBody.appendChild(fragment);
+
+            if (wrapper) wrapper.scrollTop = savedScrollTop;
         }
 
         function editNewBase(index) {
-            const currentValue = State.renameMapping[index].newBase;
+            if (State.isBusy) {
+                alert('操作进行中，请稍候再编辑。');
+                return;
+            }
+            const currentItem = State.renameMapping[index];
+            if (!currentItem) return;
+            const currentValue = currentItem.newBase;
             const newValue = prompt('编辑新文件名主体（不含扩展名）', currentValue);
             if (newValue === null) return;
             if (newValue === '') {
@@ -1241,13 +1473,14 @@
                 return;
             }
             const trimmedValue = newValue.trim();
-            if (!isValidFilename(trimmedValue)) {
-                alert('输入的文件名包含非法字符或不符合命名规则，请重试。');
+            const validation = validateFinalFilename(trimmedValue, currentItem.ext);
+            if (!validation.valid) {
+                alert('输入的文件名不合法: ' + validation.reason);
                 return;
             }
             State.renameMapping[index].newBase = trimmedValue;
             renderTable();
-            renameStatusSpan.textContent = '✅ 已手动更新文件名主体';
+            setStatusMessage('✅ 已手动更新文件名主体', 'success');
             saveFullStateToDB();
         }
 
@@ -1259,12 +1492,12 @@
                 srcFileCountSpan.textContent = count + ' 个文件';
             }
             if (count > 500) {
-                renameStatusSpan.textContent = '⚠️ 当前文件数量 ' + count + '，操作可能较慢，建议分批处理';
+                setStatusMessage('⚠️ 当前文件数量 ' + count + '，操作可能较慢，建议分批处理', 'warning');
             }
         }
 
         // ==================== 参数区域更新 ====================
-        function updateParamArea() {
+        function updateParamArea(markDirty) {
             const selectedRadio = document.querySelector('input[name="renameMode"]:checked');
             const mode = selectedRadio ? selectedRadio.value : 'prefix';
             State.currentMode = mode;
@@ -1298,7 +1531,11 @@
             paramArea.innerHTML = html;
             bindParamInputs();
             updateApplyButtonState();
-            saveFullStateToDB(); // 模式切换立即保存
+            if (markDirty) {
+                State.parametersDirty = true;
+            }
+            updateDirtyIndicator();
+            saveFullStateToDB();
         }
 
         function bindParamInputs() {
@@ -1307,6 +1544,8 @@
                 if (prefixInput) {
                     prefixInput.addEventListener('input', function(e) {
                         State.prefixVal = e.target.value;
+                        State.parametersDirty = true;
+                        updateDirtyIndicator();
                         debouncedSaveFullStateToDB();
                     });
                 }
@@ -1315,6 +1554,8 @@
                 if (suffixInput) {
                     suffixInput.addEventListener('input', function(e) {
                         State.suffixVal = e.target.value;
+                        State.parametersDirty = true;
+                        updateDirtyIndicator();
                         debouncedSaveFullStateToDB();
                     });
                 }
@@ -1324,12 +1565,16 @@
                 if (replaceOld) {
                     replaceOld.addEventListener('input', function(e) {
                         State.replaceOld = e.target.value;
+                        State.parametersDirty = true;
+                        updateDirtyIndicator();
                         debouncedSaveFullStateToDB();
                     });
                 }
                 if (replaceNew) {
                     replaceNew.addEventListener('input', function(e) {
                         State.replaceNew = e.target.value;
+                        State.parametersDirty = true;
+                        updateDirtyIndicator();
                         debouncedSaveFullStateToDB();
                     });
                 }
@@ -1339,12 +1584,16 @@
                 if (regexPattern) {
                     regexPattern.addEventListener('input', function(e) {
                         State.regexPattern = e.target.value;
+                        State.parametersDirty = true;
+                        updateDirtyIndicator();
                         debouncedSaveFullStateToDB();
                     });
                 }
                 if (regexRepl) {
                     regexRepl.addEventListener('input', function(e) {
                         State.regexRepl = e.target.value;
+                        State.parametersDirty = true;
+                        updateDirtyIndicator();
                         debouncedSaveFullStateToDB();
                     });
                 }
@@ -1359,6 +1608,8 @@
                 if (jsScriptArea) {
                     jsScriptArea.addEventListener('input', function(e) {
                         State.jsScriptContent = e.target.value;
+                        State.parametersDirty = true;
+                        updateDirtyIndicator();
                         debouncedSaveFullStateToDB();
                     });
                 }
@@ -1377,6 +1628,12 @@
 
         function updateApplyButtonState() {
             const applyBtn = document.getElementById('applyRuleBtn');
+            if (!applyBtn) return;
+            if (State.isBusy) {
+                applyBtn.disabled = true;
+                applyBtn.title = '操作进行中';
+                return;
+            }
             if (State.currentMode === 'manual') {
                 applyBtn.disabled = true;
                 applyBtn.title = '手动模式下不可批量应用规则';
@@ -1386,85 +1643,166 @@
             }
         }
 
-        // ==================== 规则应用 ====================
-        function applyRuleToAll() {
+        function updateDirtyIndicator() {
+            const indicator = document.getElementById('ruleDirtyIndicator');
+            if (!indicator) return;
+            if (State.parametersDirty && State.currentMode !== 'manual' && State.renameMapping.length > 0) {
+                indicator.classList.add('visible');
+            } else {
+                indicator.classList.remove('visible');
+            }
+        }
+
+        // ==================== 规则应用（原子化） ====================
+        function applyRuleToAll(silent) {
             if (!State.renameMapping.length) {
-                alert('请先选择源文件，才能应用重命名规则。');
-                return;
+                if (!silent) alert('请先选择源文件，才能应用重命名规则。');
+                return false;
             }
             if (State.currentMode === 'manual') {
-                alert('当前为手动映射模式，请直接双击表格单元格编辑文件名。');
-                return;
+                if (!silent) alert('当前为手动映射模式，请直接双击表格单元格编辑文件名。');
+                return false;
             }
+            if (State.isBusy) {
+                if (!silent) alert('操作进行中，请稍候。');
+                return false;
+            }
+
             try {
-                let successCount = 0;
+                let compiledRegex = null;
+                let regexReplacer = null;
+                let compiledJsFunction = null;
+                let jsCounter = null;
+
+                if (State.currentMode === 'regex') {
+                    const pattern = State.regexPattern;
+                    if (!pattern) {
+                        throw new Error('正则表达式不能为空');
+                    }
+                    if (pattern.startsWith('/')) {
+                        const lastSlash = pattern.lastIndexOf('/');
+                        if (lastSlash > 0) {
+                            const flags = pattern.substring(lastSlash + 1);
+                            const body = pattern.substring(1, lastSlash);
+                            try {
+                                compiledRegex = new RegExp(body, flags.includes('g') ? flags : flags + 'g');
+                            } catch (e) {
+                                throw new Error('正则表达式错误: ' + e.message);
+                            }
+                        } else {
+                            throw new Error('正则表达式格式不正确，缺少结束 /');
+                        }
+                    } else {
+                        try {
+                            compiledRegex = new RegExp(pattern, 'g');
+                        } catch (e) {
+                            throw new Error('正则表达式错误: ' + e.message);
+                        }
+                    }
+                    regexReplacer = getReplaceFunctionOrString(State.regexRepl);
+                } else if (State.currentMode === 'js') {
+                    sanitizeScriptContent(State.jsScriptContent);
+                    compiledJsFunction = new Function('name', 'index', 'counter', State.jsScriptContent);
+                    jsCounter = { value: 0 };
+                }
+
+                const newMapping = [];
+                const errors = [];
+
                 for (let i = 0; i < State.renameMapping.length; i++) {
                     const item = State.renameMapping[i];
                     const originalName = item.originalBase;
                     let result = originalName;
-                    switch (State.currentMode) {
-                        case 'prefix':
-                            result = State.prefixVal + originalName;
-                            break;
-                        case 'suffix':
-                            result = originalName + State.suffixVal;
-                            break;
-                        case 'replace':
-                            result = originalName.split(State.replaceOld).join(State.replaceNew);
-                            break;
-                        case 'regex':
-                            const pattern = State.regexPattern;
-                            let regex;
-                            if (pattern.startsWith('/')) {
-                                const lastSlash = pattern.lastIndexOf('/');
-                                if (lastSlash > 0) {
-                                    const flags = pattern.substring(lastSlash + 1);
-                                    const body = pattern.substring(1, lastSlash);
-                                    try {
-                                        regex = new RegExp(body, flags.includes('g') ? flags : flags + 'g');
-                                    } catch (e) {
-                                        throw new Error('正则表达式错误: ' + e.message);
-                                    }
+                    try {
+                        switch (State.currentMode) {
+                            case 'prefix':
+                                result = State.prefixVal + originalName;
+                                break;
+                            case 'suffix':
+                                result = originalName + State.suffixVal;
+                                break;
+                            case 'replace':
+                                if (State.replaceOld === '') {
+                                    result = originalName;
                                 } else {
-                                    throw new Error('正则表达式格式不正确，缺少结束 /');
+                                    result = originalName.split(State.replaceOld).join(State.replaceNew);
                                 }
-                            } else {
-                                try {
-                                    regex = new RegExp(pattern, 'g');
-                                } catch (e) {
-                                    throw new Error('正则表达式错误: ' + e.message);
-                                }
-                            }
-                            const replacer = getReplaceFunctionOrString(State.regexRepl);
-                            result = originalName.replace(regex, replacer);
-                            break;
-                        case 'js':
-                            sanitizeScriptContent(State.jsScriptContent);
-                            const fn = new Function('name', State.jsScriptContent);
-                            result = fn(originalName);
-                            break;
-                        default:
-                            break;
+                                break;
+                            case 'regex':
+                                result = originalName.replace(compiledRegex, regexReplacer);
+                                break;
+                            case 'js':
+                                result = compiledJsFunction(originalName, i, jsCounter);
+                                break;
+                            default:
+                                break;
+                        }
+                    } catch (e) {
+                        errors.push('文件 "' + item.fullName + '" 处理失败: ' + e.message);
+                        continue;
                     }
+
                     if (typeof result !== 'string') {
-                        throw new Error('脚本返回值不是字符串，类型为 ' + typeof result);
+                        errors.push('文件 "' + item.fullName + '" 生成结果不是字符串');
+                        continue;
                     }
-                    if (!isValidFilename(result)) {
-                        throw new Error('生成的文件名 "' + result + '" 不合法，包含非法字符或为空。');
+
+                    const validation = validateFinalFilename(result, item.ext);
+                    if (!validation.valid) {
+                        errors.push('文件 "' + item.fullName + '" 生成的新文件名不合法: ' + validation.reason);
+                        continue;
                     }
-                    State.renameMapping[i].newBase = result;
-                    successCount++;
+
+                    newMapping.push({
+                        originalBase: item.originalBase,
+                        newBase: result,
+                        ext: item.ext,
+                        fullName: item.fullName,
+                        fileObj: item.fileObj,
+                        relativePath: item.relativePath,
+                        dirPath: item.dirPath
+                    });
                 }
+
+                if (errors.length > 0) {
+                    const previewErrors = errors.slice(0, 10).join('\n');
+                    const suffix = errors.length > 10 ? '\n... 另有 ' + (errors.length - 10) + ' 条错误' : '';
+                    throw new Error('共 ' + errors.length + ' 个文件处理失败:\n' + previewErrors + suffix);
+                }
+
+                State.renameMapping = newMapping;
+                State.parametersDirty = false;
                 renderTable();
-                renameStatusSpan.textContent = '✅ 规则应用成功，已更新 ' + successCount + ' 个文件名 (' + State.currentMode + '模式)';
+                updateApplyButtonState();
+                updateDirtyIndicator();
+
+                const duplicates = detectDuplicateFilenames(State.renameMapping, State.preserveStructure);
+                if (duplicates.length > 0) {
+                    setStatusMessage('⚠️ 规则已应用，但检测到 ' + duplicates.length + ' 个重复文件名，导出时请启用"覆盖同名"或调整规则', 'warning');
+                } else {
+                    setStatusMessage('✅ 规则应用成功，已更新 ' + newMapping.length + ' 个文件名 (' + State.currentMode + '模式)', 'success');
+                }
+
                 saveFullStateToDB();
+                return true;
             } catch (err) {
-                alert('应用规则失败: ' + err.message);
-                renameStatusSpan.textContent = '❌ 应用失败: ' + err.message;
+                if (!silent) alert('应用规则失败: ' + err.message);
+                setStatusMessage('❌ 应用失败: ' + err.message, 'error');
+                return false;
             }
         }
 
-        // ==================== JS脚本测试与文件操作 ====================
+        function ensureRulesAppliedBeforeAction() {
+            if (State.parametersDirty && State.currentMode !== 'manual' && State.renameMapping.length > 0) {
+                const confirmed = confirm('当前重命名参数尚未应用到映射表。\n\n点击"确定"：先应用当前规则再继续。\n点击"取消"：使用现有映射表继续。');
+                if (confirmed) {
+                    return applyRuleToAll(true);
+                }
+            }
+            return true;
+        }
+
+        // ==================== JS 脚本测试与文件操作 ====================
         function testJsScript() {
             if (!State.renameMapping.length) {
                 alert('请先选择至少一个文件，以便用第一个文件名进行测试。');
@@ -1472,9 +1810,10 @@
             }
             try {
                 sanitizeScriptContent(State.jsScriptContent);
-                const fn = new Function('name', State.jsScriptContent);
+                const fn = new Function('name', 'index', 'counter', State.jsScriptContent);
                 const testName = State.renameMapping[0].originalBase;
-                const result = fn(testName);
+                const counter = { value: 0 };
+                const result = fn(testName, 0, counter);
                 alert('测试结果:\n原始主体: ' + testName + '\n新主体: ' + result);
             } catch (e) {
                 alert('脚本执行错误: ' + e.message);
@@ -1491,12 +1830,14 @@
                 try {
                     const text = await file.text();
                     State.jsScriptContent = text;
+                    State.parametersDirty = true;
                     const jsScriptArea = document.getElementById('jsScriptArea');
                     if (jsScriptArea) {
                         jsScriptArea.value = text;
                     }
+                    updateDirtyIndicator();
                     saveFullStateToDB();
-                    renameStatusSpan.textContent = '📂 已加载脚本文件: ' + file.name;
+                    setStatusMessage('📂 已加载脚本文件: ' + file.name, 'success');
                 } catch (err) {
                     alert('读取文件失败: ' + err.message);
                 }
@@ -1505,17 +1846,18 @@
         }
 
         function saveJsFile() {
-            if (typeof saveAs === 'undefined') {
-                alert('文件保存库未加载，请检查网络连接并刷新页面。');
-                return;
+            const blob = new Blob([State.jsScriptContent], { type: 'text/javascript' });
+            if (safeSaveAs(blob, 'rename_script.js')) {
+                setStatusMessage('💾 脚本已保存为 rename_script.js', 'success');
             }
-            const blob = new Blob([State.jsScriptContent], {type: 'text/javascript'});
-            saveAs(blob, 'rename_script.js');
-            renameStatusSpan.textContent = '💾 脚本已保存为 rename_script.js';
         }
 
         // ==================== 文件选择与映射构建 ====================
-        async function handleFileSelection(files) {
+        async function handleFileSelection(files, append) {
+            if (State.isBusy) {
+                alert('操作进行中，请稍候。');
+                return;
+            }
             const fileItems = [];
             for (const file of files) {
                 fileItems.push({
@@ -1524,9 +1866,13 @@
                     relativePath: file.webkitRelativePath || file.name
                 });
             }
-            State.sourceFiles = fileItems;
-            buildMappingFromFiles();
-            
+            if (append) {
+                State.sourceFiles = State.sourceFiles.concat(fileItems);
+            } else {
+                State.sourceFiles = fileItems;
+            }
+            buildMappingFromFiles(append);
+
             if (!isDbDisabled) {
                 try {
                     await dbClearStore(STORE_FILES);
@@ -1534,11 +1880,13 @@
                     console.warn('旧文件缓存清理失败（忽略，继续运行）', e);
                 }
             }
-            
-            renameStatusSpan.textContent = '📂 已加载 ' + fileItems.length + ' 个文件 (仅限当前会话)';
+
+            setStatusMessage('📂 已加载 ' + fileItems.length + ' 个文件' + (append ? '（追加）' : '') + ' (仅限当前会话)', 'success');
+            updateSrcFileCount();
         }
 
-        function buildMappingFromFiles() {
+        function buildMappingFromFiles(preserveExisting) {
+            const oldMapping = preserveExisting ? State.renameMapping.slice() : [];
             const mapping = [];
             for (const item of State.sourceFiles) {
                 const fullName = item.name;
@@ -1555,9 +1903,20 @@
                 if (slashIndex > 0) {
                     dirPath = normalizedPath.substring(0, slashIndex);
                 }
+
+                let newBase = baseName;
+                if (preserveExisting) {
+                    for (let k = 0; k < oldMapping.length; k++) {
+                        if (oldMapping[k].relativePath === normalizedPath) {
+                            newBase = oldMapping[k].newBase;
+                            break;
+                        }
+                    }
+                }
+
                 mapping.push({
                     originalBase: baseName,
-                    newBase: baseName,
+                    newBase: newBase,
                     ext: extension,
                     fullName: fullName,
                     fileObj: item.file,
@@ -1568,26 +1927,36 @@
             State.renameMapping = mapping;
             renderTable();
             updateSrcFileCount();
+            updateDirtyIndicator();
             saveFullStateToDB();
         }
 
         function clearAllFiles() {
+            if (State.isBusy) {
+                alert('操作进行中，请稍候。');
+                return;
+            }
             if (State.renameMapping.length === 0) return;
             if (confirm('确定清空所有已选文件吗？此操作不可恢复。')) {
                 State.sourceFiles = [];
                 State.renameMapping = [];
                 renderTable();
                 updateSrcFileCount();
+                updateDirtyIndicator();
                 if (!isDbDisabled) {
                     dbClearStore(STORE_FILES).catch(() => {});
                 }
-                renameStatusSpan.textContent = '🗑️ 已清空所有文件';
+                setStatusMessage('🗑️ 已清空所有文件', 'success');
                 saveFullStateToDB();
             }
         }
 
         // ==================== 映射导入导出 ====================
         async function importMappingFromFile(file) {
+            if (State.isBusy) {
+                alert('操作进行中，请稍候。');
+                return;
+            }
             const fileName = file.name;
             const ext = fileName.split('.').pop().toLowerCase();
             if (ext === 'txt') {
@@ -1616,37 +1985,56 @@
                 const headers = rows[0].map(function(cell) { return String(cell).trim(); });
                 let oldColIndex = -1;
                 let newColIndex = -1;
+                let pathColIndex = -1;
                 for (let i = 0; i < headers.length; i++) {
                     const headerLower = headers[i].toLowerCase();
-                    if (headerLower.includes('原始主体') || headerLower.includes('原文件名主体') || headerLower === '原始主体') {
+                    if (headerLower.includes('原始主体') || headerLower.includes('原文件名主体')) {
                         oldColIndex = i;
                     }
                     if (headerLower.includes('新文件名主体') || headerLower.includes('新主体')) {
                         newColIndex = i;
+                    }
+                    if (headerLower.includes('相对路径') || headerLower.includes('路径') || headerLower.includes('relativepath') || headerLower === 'path') {
+                        pathColIndex = i;
                     }
                 }
                 if (oldColIndex === -1 || newColIndex === -1) {
                     alert('模板必须包含【原始主体】和【新文件名主体】两列，当前表头为: ' + headers.join(', '));
                     return;
                 }
+
                 let updatedCount = 0;
                 for (let i = 1; i < rows.length; i++) {
                     const oldValue = String(rows[i][oldColIndex] || '').trim();
                     const newValue = String(rows[i][newColIndex] || '').trim();
-                    if (oldValue && newValue && isValidFilename(newValue)) {
-                        for (let j = 0; j < State.renameMapping.length; j++) {
-                            if (State.renameMapping[j].originalBase === oldValue) {
-                                State.renameMapping[j].newBase = newValue;
+                    const pathValue = pathColIndex >= 0 ? String(rows[i][pathColIndex] || '').trim() : '';
+                    if (!oldValue || !newValue) continue;
+
+                    for (let j = 0; j < State.renameMapping.length; j++) {
+                        const item = State.renameMapping[j];
+                        let matched = false;
+                        if (pathValue) {
+                            const itemPath = item.relativePath.replace(/\\/g, '/');
+                            const itemDir = item.dirPath.replace(/\\/g, '/');
+                            if (itemPath === pathValue || (itemDir && (itemDir + '/' + oldValue) === pathValue) || item.fullName === pathValue) {
+                                matched = true;
+                            }
+                        } else {
+                            if (item.originalBase === oldValue) {
+                                matched = true;
+                            }
+                        }
+                        if (matched) {
+                            const validation = validateFinalFilename(newValue, item.ext);
+                            if (validation.valid) {
+                                item.newBase = newValue;
                                 updatedCount++;
                             }
                         }
                     }
                 }
                 renderTable();
-                renameStatusSpan.textContent = '📥 映射更新了 ' + updatedCount + ' 条记录';
-                if (updatedCount === 0) {
-                    renameStatusSpan.textContent += ' (未匹配到任何文件，请检查映射表中的原始主体)';
-                }
+                setStatusMessage('📥 映射更新了 ' + updatedCount + ' 条记录' + (updatedCount === 0 ? ' (未匹配到任何文件，请检查映射表中的原始主体/路径)' : ''), updatedCount > 0 ? 'success' : 'warning');
                 saveFullStateToDB();
             } catch (error) {
                 alert('解析映射文件失败: ' + error.message);
@@ -1654,6 +2042,10 @@
         }
 
         function applyMappingFromText(text) {
+            if (State.isBusy) {
+                alert('操作进行中，请稍候。');
+                return;
+            }
             const lines = text.split(/\r?\n/);
             let updatedCount = 0;
             for (let i = 0; i < lines.length; i++) {
@@ -1663,21 +2055,21 @@
                     const equalIndex = line.indexOf('=');
                     const oldKey = line.substring(0, equalIndex).trim();
                     const newValue = line.substring(equalIndex + 1).trim();
-                    if (oldKey && newValue && isValidFilename(newValue)) {
+                    if (oldKey && newValue) {
                         for (let j = 0; j < State.renameMapping.length; j++) {
                             if (State.renameMapping[j].originalBase === oldKey) {
-                                State.renameMapping[j].newBase = newValue;
-                                updatedCount++;
+                                const validation = validateFinalFilename(newValue, State.renameMapping[j].ext);
+                                if (validation.valid) {
+                                    State.renameMapping[j].newBase = newValue;
+                                    updatedCount++;
+                                }
                             }
                         }
                     }
                 }
             }
             renderTable();
-            renameStatusSpan.textContent = '📥 文本映射更新了 ' + updatedCount + ' 条记录';
-            if (updatedCount === 0) {
-                renameStatusSpan.textContent += ' (未匹配任何文件，请检查格式：原始主体=新主体)';
-            }
+            setStatusMessage('📥 文本映射更新了 ' + updatedCount + ' 条记录' + (updatedCount === 0 ? ' (未匹配任何文件，请检查格式：原始主体=新主体)' : ''), updatedCount > 0 ? 'success' : 'warning');
             saveFullStateToDB();
         }
 
@@ -1688,7 +2080,7 @@
             }
             const dataRows = [];
             for (let i = 0; i < State.renameMapping.length; i++) {
-                dataRows.push([State.renameMapping[i].originalBase, State.renameMapping[i].newBase]);
+                dataRows.push([State.renameMapping[i].originalBase, State.renameMapping[i].newBase, State.renameMapping[i].relativePath || '']);
             }
 
             if (format === 'txt') {
@@ -1697,36 +2089,67 @@
                     content += dataRows[i][0] + ' = ' + dataRows[i][1] + '\n';
                 }
                 const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-                saveAs(blob, 'rename_mapping_all.txt');
-                renameStatusSpan.textContent = '📤 已导出全部映射 (TXT格式，共 ' + dataRows.length + ' 条)';
+                if (safeSaveAs(blob, 'rename_mapping_all.txt')) {
+                    setStatusMessage('📤 已导出全部映射 (TXT格式，共 ' + dataRows.length + ' 条)', 'success');
+                }
             } else if (format === 'csv') {
-                let csvContent = '\uFEFF原始主体,新文件名主体\n';
+                let csvContent = '\uFEFF原始主体,新文件名主体,相对路径\n';
                 for (let i = 0; i < dataRows.length; i++) {
-                    csvContent += '"' + dataRows[i][0].replace(/"/g, '""') + '","' + dataRows[i][1].replace(/"/g, '""') + '"\n';
+                    csvContent += '"' + dataRows[i][0].replace(/"/g, '""') + '","' + dataRows[i][1].replace(/"/g, '""') + '","' + (dataRows[i][2] || '').replace(/"/g, '""') + '"\n';
                 }
                 const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
-                saveAs(blob, 'rename_mapping_all.csv');
-                renameStatusSpan.textContent = '📤 已导出全部映射 (CSV格式，共 ' + dataRows.length + ' 条)';
+                if (safeSaveAs(blob, 'rename_mapping_all.csv')) {
+                    setStatusMessage('📤 已导出全部映射 (CSV格式，共 ' + dataRows.length + ' 条)', 'success');
+                }
             } else if (format === 'xlsx') {
                 if (typeof XLSX === 'undefined') {
                     alert('XLSX 处理库未加载，请刷新页面后重试。');
                     return;
                 }
                 try {
-                    const headerRow = ['原始主体', '新文件名主体'];
+                    const headerRow = ['原始主体', '新文件名主体', '相对路径'];
                     const allRows = [headerRow].concat(dataRows);
                     const worksheet = XLSX.utils.aoa_to_sheet(allRows);
                     const workbook = XLSX.utils.book_new();
                     XLSX.utils.book_append_sheet(workbook, worksheet, '映射表');
                     XLSX.writeFile(workbook, 'rename_mapping_all.xlsx');
-                    renameStatusSpan.textContent = '📤 已导出全部映射 (XLSX格式，共 ' + dataRows.length + ' 条)';
+                    setStatusMessage('📤 已导出全部映射 (XLSX格式，共 ' + dataRows.length + ' 条)', 'success');
                 } catch (error) {
                     alert('导出 XLSX 失败: ' + error.message);
                 }
             }
         }
+
+        // ==================== 多行文本编辑器模态框 ====================
+        function showTextEditorModal(title, initialValue, placeholder, onSave) {
+            modalTitle.textContent = title;
+            modalBody.innerHTML = '<div style="display:flex; flex-direction:column; gap:10px; height:100%;">' +
+                '<textarea id="textEditorArea" style="flex:1; width:100%; min-height:280px; font-family:monospace; font-size:14px; border-radius:8px; padding:10px;" placeholder="' + escapeHtml(placeholder || '', true) + '"></textarea>' +
+                '<div style="display:flex; gap:10px; justify-content:flex-end; flex-shrink:0;">' +
+                '<button id="textEditorCancelBtn" class="btn small">取消</button>' +
+                '<button id="textEditorSaveBtn" class="btn primary small">保存</button>' +
+                '</div>' +
+                '</div>';
+            const area = document.getElementById('textEditorArea');
+            area.value = initialValue || '';
+            document.getElementById('textEditorCancelBtn').addEventListener('click', closeModal);
+            document.getElementById('textEditorSaveBtn').addEventListener('click', function() {
+                const value = area.value;
+                closeModal();
+                onSave(value);
+            });
+            currentModalType = 'textEditor';
+            loadModalPosition('textEditor');
+            globalModal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+
         // ==================== 预设管理器 ====================
         function openPresetManager(type) {
+            if (State.isBusy) {
+                alert('操作进行中，请稍候。');
+                return;
+            }
             if (type === 'js') {
                 currentModalType = 'jsManager';
             } else {
@@ -1766,21 +2189,22 @@
                     const preset = presets[idx];
                     let extraHTML = '';
                     if (type === 'regex') {
-                        extraHTML = '<div style="font-size:0.65rem; margin-top:6px; color:#4a6a82;"><code>/' + escapeHtml(preset.regex) + '/g → ' + escapeHtml(preset.replacement) + '</code></div>';
+                        extraHTML = '<div style="font-size:0.65rem; margin-top:6px; color:#4a6a82;"><code>/' + escapeHtml(preset.regex || '') + '/g → ' + escapeHtml(preset.replacement || '') + '</code></div>';
                     } else if (type === 'js') {
-                        const previewContent = preset.content.length > 80 ? preset.content.substring(0, 80) + '...' : preset.content;
+                        const contentValue = preset.content || '';
+                        const previewContent = contentValue.length > 80 ? contentValue.substring(0, 80) + '...' : contentValue;
                         extraHTML = '<div style="font-size:0.65rem; margin-top:4px; color:#4a6a82; font-family:monospace;">' + escapeHtml(previewContent) + '</div>';
                     }
                     presetItemsHTML += '<div class="preset-item">' +
                         '<div class="preset-item-title">' +
-                        '<span style="font-weight:600; font-size:0.8rem;">' + escapeHtml(preset.name) + '</span>' +
+                        '<span style="font-weight:600; font-size:0.8rem;">' + escapeHtml(preset.name || '未命名') + '</span>' +
                         '<div style="display:flex; gap:6px;">' +
                         '<button class="btn small edit-preset" data-type="' + type + '" data-index="' + idx + '" title="编辑">✏️</button>' +
                         '<button class="btn small primary apply-preset" data-type="' + type + '" data-index="' + idx + '" title="应用到当前模式">✅</button>' +
                         '<button class="btn small danger delete-preset" data-type="' + type + '" data-index="' + idx + '" title="删除">🗑️</button>' +
                         '</div>' +
                         '</div>' +
-                        '<div style="font-size:0.7rem; color:#4a5c6e; margin-top:4px;">' + escapeHtml(preset.description) + '</div>' +
+                        '<div style="font-size:0.7rem; color:#4a5c6e; margin-top:4px;">' + escapeHtml(preset.description || '') + '</div>' +
                         extraHTML +
                         '</div>';
                 }
@@ -1809,6 +2233,21 @@
             bindPresetEvents(type);
         }
 
+        function validateImportedPresets(imported, type) {
+            if (!Array.isArray(imported)) return false;
+            for (let i = 0; i < imported.length; i++) {
+                const item = imported[i];
+                if (!item || typeof item !== 'object') return false;
+                if (typeof item.name !== 'string') return false;
+                if (type === 'js') {
+                    if (typeof item.content !== 'string') return false;
+                } else {
+                    if (typeof item.regex !== 'string' || typeof item.replacement !== 'string') return false;
+                }
+            }
+            return true;
+        }
+
         function bindPresetEvents(type) {
             const applyButtons = modalBody.querySelectorAll('.apply-preset');
             for (let i = 0; i < applyButtons.length; i++) {
@@ -1818,6 +2257,7 @@
                         const preset = State.jsPresets[index];
                         if (preset) {
                             State.jsScriptContent = preset.content;
+                            State.parametersDirty = true;
                             const jsScriptArea = document.getElementById('jsScriptArea');
                             if (jsScriptArea) {
                                 jsScriptArea.value = preset.content;
@@ -1825,7 +2265,7 @@
                             const jsRadio = document.querySelector('input[name="renameMode"][value="js"]');
                             if (jsRadio && !jsRadio.checked) {
                                 jsRadio.checked = true;
-                                updateParamArea();
+                                updateParamArea(false);
                             }
                         }
                     } else {
@@ -1833,6 +2273,7 @@
                         if (preset) {
                             State.regexPattern = preset.regex;
                             State.regexRepl = preset.replacement;
+                            State.parametersDirty = true;
                             const regexPatternInput = document.getElementById('regexPattern');
                             const regexReplInput = document.getElementById('regexRepl');
                             if (regexPatternInput) regexPatternInput.value = preset.regex;
@@ -1840,13 +2281,14 @@
                             const regexRadio = document.querySelector('input[name="renameMode"][value="regex"]');
                             if (regexRadio && !regexRadio.checked) {
                                 regexRadio.checked = true;
-                                updateParamArea();
+                                updateParamArea(false);
                             }
                         }
                     }
+                    updateDirtyIndicator();
                     saveFullStateToDB();
                     const presetName = type === 'js' ? State.jsPresets[index].name : State.regexPresets[index].name;
-                    renameStatusSpan.textContent = '✅ 已应用预设: ' + presetName;
+                    setStatusMessage('✅ 已应用预设: ' + presetName + '（请点击"应用当前规则到全部"生效）', 'success');
                     closeModal();
                 });
             }
@@ -1855,16 +2297,26 @@
             for (let i = 0; i < deleteButtons.length; i++) {
                 deleteButtons[i].addEventListener('click', function() {
                     const index = parseInt(this.dataset.index, 10);
-                    const presetName = type === 'js' ? State.jsPresets[index].name : State.regexPresets[index].name;
+                    const preset = type === 'js' ? State.jsPresets[index] : State.regexPresets[index];
+                    if (!preset) return;
+                    const presetName = preset.name;
                     if (confirm('确定要永久删除预设 "' + presetName + '" 吗？')) {
                         if (type === 'js') {
+                            const isDefault = defaultJsPresets.some(function(p) { return p.name === presetName; });
+                            if (isDefault && State.deletedDefaultPresets.js.indexOf(presetName) === -1) {
+                                State.deletedDefaultPresets.js.push(presetName);
+                            }
                             State.jsPresets.splice(index, 1);
                         } else {
+                            const isDefault = defaultRegexPresets.some(function(p) { return p.name === presetName; });
+                            if (isDefault && State.deletedDefaultPresets.regex.indexOf(presetName) === -1) {
+                                State.deletedDefaultPresets.regex.push(presetName);
+                            }
                             State.regexPresets.splice(index, 1);
                         }
                         saveFullStateToDB();
                         renderPresetManager(type);
-                        renameStatusSpan.textContent = '🗑️ 已删除预设: ' + presetName;
+                        setStatusMessage('🗑️ 已删除预设: ' + presetName, 'success');
                     }
                 });
             }
@@ -1875,32 +2327,38 @@
                     const index = parseInt(this.dataset.index, 10);
                     const presets = type === 'js' ? State.jsPresets : State.regexPresets;
                     const preset = presets[index];
+                    if (!preset) return;
                     const newName = prompt('预设名称', preset.name);
                     if (newName === null) return;
                     const newDesc = prompt('描述', preset.description);
+                    if (newDesc === null) return;
+
                     if (type === 'js') {
-                        const newContent = prompt('脚本内容', preset.content);
-                        if (newContent !== null) {
+                        showTextEditorModal('编辑脚本内容', preset.content, '输入脚本内容', function(newContent) {
                             State.jsPresets[index] = {
                                 name: newName || '未命名',
                                 description: newDesc || '',
                                 content: newContent
                             };
-                        }
+                            saveFullStateToDB();
+                            openPresetManager('js');
+                            setStatusMessage('✅ 预设已更新', 'success');
+                        });
                     } else {
                         const newRegex = prompt('正则表达式', preset.regex);
+                        if (newRegex === null) return;
                         const newReplacement = prompt('替换文本', preset.replacement);
-                        if (newRegex !== null && newReplacement !== null) {
-                            State.regexPresets[index] = {
-                                name: newName || '未命名',
-                                description: newDesc || '',
-                                regex: newRegex,
-                                replacement: newReplacement
-                            };
-                        }
+                        if (newReplacement === null) return;
+                        State.regexPresets[index] = {
+                            name: newName || '未命名',
+                            description: newDesc || '',
+                            regex: newRegex,
+                            replacement: newReplacement
+                        };
+                        saveFullStateToDB();
+                        renderPresetManager('regex');
+                        setStatusMessage('✅ 预设已更新', 'success');
                     }
-                    saveFullStateToDB();
-                    renderPresetManager(type);
                 });
             }
 
@@ -1915,20 +2373,20 @@
                         const name = prompt('输入预设名称');
                         if (!name) return;
                         const desc = prompt('输入描述（可选）') || '';
-                        const content = prompt('输入脚本内容', 'return name;');
-                        if (content !== null) {
+                        showTextEditorModal('输入脚本内容', 'return name;', '输入脚本内容', function(content) {
                             State.jsPresets.push({ name: name, description: desc, content: content });
                             saveFullStateToDB();
-                            renderPresetManager('js');
-                            renameStatusSpan.textContent = '➕ 已添加新预设: ' + name;
-                        }
+                            openPresetManager('js');
+                            setStatusMessage('➕ 已添加新预设: ' + name, 'success');
+                        });
                     });
                 }
                 if (exportBtn) {
                     exportBtn.addEventListener('click', function() {
                         const blob = new Blob([JSON.stringify(State.jsPresets, null, 2)], { type: 'application/json' });
-                        saveAs(blob, 'js_presets_backup.json');
-                        renameStatusSpan.textContent = '📤 JS预设已导出';
+                        if (safeSaveAs(blob, 'js_presets_backup.json')) {
+                            setStatusMessage('📤 JS预设已导出', 'success');
+                        }
                     });
                 }
                 if (importBtn) {
@@ -1942,14 +2400,14 @@
                             try {
                                 const text = await file.text();
                                 const imported = JSON.parse(text);
-                                if (Array.isArray(imported)) {
-                                    State.jsPresets = imported;
-                                    saveFullStateToDB();
-                                    renderPresetManager('js');
-                                    renameStatusSpan.textContent = '📂 已导入 ' + imported.length + ' 个JS预设';
-                                } else {
-                                    alert('JSON格式不正确，应为一个数组');
+                                if (!validateImportedPresets(imported, 'js')) {
+                                    alert('JSON格式不正确或预设结构不完整，应为一个包含 name/content 的对象数组');
+                                    return;
                                 }
+                                State.jsPresets = imported;
+                                saveFullStateToDB();
+                                renderPresetManager('js');
+                                setStatusMessage('📂 已导入 ' + imported.length + ' 个JS预设', 'success');
                             } catch (err) {
                                 alert('解析JSON失败: ' + err.message);
                             }
@@ -1961,9 +2419,10 @@
                     resetBtn.addEventListener('click', function() {
                         if (confirm('确定要重置所有JS预设为默认吗？您自定义的预设将丢失。')) {
                             State.jsPresets = JSON.parse(JSON.stringify(defaultJsPresets));
+                            State.deletedDefaultPresets.js = [];
                             saveFullStateToDB();
                             renderPresetManager('js');
-                            renameStatusSpan.textContent = '🔄 JS预设已重置为默认';
+                            setStatusMessage('🔄 JS预设已重置为默认', 'success');
                         }
                     });
                 }
@@ -1985,15 +2444,16 @@
                             State.regexPresets.push({ name: name, description: desc, regex: regex, replacement: replacement });
                             saveFullStateToDB();
                             renderPresetManager('regex');
-                            renameStatusSpan.textContent = '➕ 已添加新正则预设: ' + name;
+                            setStatusMessage('➕ 已添加新正则预设: ' + name, 'success');
                         }
                     });
                 }
                 if (exportBtn) {
                     exportBtn.addEventListener('click', function() {
                         const blob = new Blob([JSON.stringify(State.regexPresets, null, 2)], { type: 'application/json' });
-                        saveAs(blob, 'regex_presets_backup.json');
-                        renameStatusSpan.textContent = '📤 正则预设已导出';
+                        if (safeSaveAs(blob, 'regex_presets_backup.json')) {
+                            setStatusMessage('📤 正则预设已导出', 'success');
+                        }
                     });
                 }
                 if (importBtn) {
@@ -2007,14 +2467,14 @@
                             try {
                                 const text = await file.text();
                                 const imported = JSON.parse(text);
-                                if (Array.isArray(imported)) {
-                                    State.regexPresets = imported;
-                                    saveFullStateToDB();
-                                    renderPresetManager('regex');
-                                    renameStatusSpan.textContent = '📂 已导入 ' + imported.length + ' 个正则预设';
-                                } else {
-                                    alert('JSON格式不正确，应为一个数组');
+                                if (!validateImportedPresets(imported, 'regex')) {
+                                    alert('JSON格式不正确或预设结构不完整，应为一个包含 name/regex/replacement 的对象数组');
+                                    return;
                                 }
+                                State.regexPresets = imported;
+                                saveFullStateToDB();
+                                renderPresetManager('regex');
+                                setStatusMessage('📂 已导入 ' + imported.length + ' 个正则预设', 'success');
                             } catch (err) {
                                 alert('解析JSON失败: ' + err.message);
                             }
@@ -2026,9 +2486,10 @@
                     resetBtn.addEventListener('click', function() {
                         if (confirm('确定要重置所有正则预设为默认吗？您自定义的预设将丢失。')) {
                             State.regexPresets = JSON.parse(JSON.stringify(defaultRegexPresets));
+                            State.deletedDefaultPresets.regex = [];
                             saveFullStateToDB();
                             renderPresetManager('regex');
-                            renameStatusSpan.textContent = '🔄 正则预设已重置为默认';
+                            setStatusMessage('🔄 正则预设已重置为默认', 'success');
                         }
                     });
                 }
@@ -2041,6 +2502,14 @@
                 alert('没有可预览的文件，请先选择源文件。');
                 return;
             }
+            if (State.isBusy) {
+                alert('操作进行中，请稍候。');
+                return;
+            }
+            if (!ensureRulesAppliedBeforeAction()) {
+                return;
+            }
+
             modalTitle.textContent = '🔍 重命名对照预览';
             let originalListHTML = '';
             let newListHTML = '';
@@ -2077,56 +2546,90 @@
                 alert('没有文件可导出，请先选择源文件。');
                 return;
             }
+            if (State.isBusy) {
+                alert('操作进行中，请稍候。');
+                return;
+            }
             if (typeof JSZip === 'undefined') {
                 alert('JSZip库加载失败，无法创建ZIP包。请检查网络连接并刷新页面。');
                 return;
             }
-            const zip = new JSZip();
-            const skippedFiles = [];
+            if (!ensureRulesAppliedBeforeAction()) {
+                return;
+            }
 
-            for (let i = 0; i < State.renameMapping.length; i++) {
-                const item = State.renameMapping[i];
-                const newFullName = item.newBase + item.ext;
-                let zipPath = newFullName;
+            setBusyState(true);
+            try {
+                const snapshot = State.renameMapping.map(function(item) {
+                    return {
+                        originalBase: item.originalBase,
+                        newBase: item.newBase,
+                        ext: item.ext,
+                        fullName: item.fullName,
+                        fileObj: item.fileObj,
+                        relativePath: item.relativePath,
+                        dirPath: item.dirPath
+                    };
+                });
 
-                if (State.preserveStructure && item.dirPath) {
-                    const normalizedDir = item.dirPath.replace(/\\/g, '/');
-                    const cleanParts = normalizedDir.split('/').map(function(part) {
-                        return safePathComponent(part);
-                    }).filter(function(part) { return part.length > 0; });
-                    const cleanDir = cleanParts.join('/');
-                    zipPath = cleanDir ? cleanDir + '/' + newFullName : newFullName;
-                    if (zipPath.includes('..')) {
-                        skippedFiles.push(item.fullName + ' (路径包含非法字符)');
+                const zip = new JSZip();
+                const skippedFiles = [];
+                let successCount = 0;
+
+                for (let i = 0; i < snapshot.length; i++) {
+                    const item = snapshot[i];
+                    const newFullName = item.newBase + item.ext;
+                    let zipPath = newFullName;
+
+                    if (State.preserveStructure && item.dirPath) {
+                        const normalizedDir = item.dirPath.replace(/\\/g, '/');
+                        const cleanParts = normalizedDir.split('/').map(function(part) {
+                            return safePathComponent(part);
+                        }).filter(function(part) { return part.length > 0; });
+                        const cleanDir = cleanParts.join('/');
+                        zipPath = cleanDir ? cleanDir + '/' + newFullName : newFullName;
+                    }
+
+                    const finalValidation = validateFinalFilename(item.newBase, item.ext);
+                    if (!finalValidation.valid) {
+                        skippedFiles.push(item.fullName + ' (文件名不合法: ' + finalValidation.reason + ')');
                         continue;
+                    }
+
+                    if (zip.file(zipPath) && !State.overwrite) {
+                        skippedFiles.push(item.fullName + ' (ZIP中已存在同名文件)');
+                        continue;
+                    }
+
+                    try {
+                        const fileData = await item.fileObj.arrayBuffer();
+                        zip.file(zipPath, fileData, { binary: true });
+                        successCount++;
+                    } catch (err) {
+                        skippedFiles.push(item.fullName + ' (读取失败: ' + err.message + ')');
+                    }
+
+                    if (i % 10 === 0 || i === snapshot.length - 1) {
+                        setStatusMessage('⏳ 正在打包... (' + (i + 1) + '/' + snapshot.length + ')', 'info');
                     }
                 }
 
-                if (zip.file(zipPath) && !State.overwrite) {
-                    skippedFiles.push(item.fullName + ' (ZIP中已存在同名文件)');
-                    continue;
+                if (skippedFiles.length > 0) {
+                    const displaySkips = skippedFiles.slice(0, 15).join('\n') + (skippedFiles.length > 15 ? '\n... 另有 ' + (skippedFiles.length - 15) + ' 个文件被跳过' : '');
+                    alert('以下文件被跳过:\n' + displaySkips);
                 }
 
-                try {
-                    const fileData = await item.fileObj.arrayBuffer();
-                    zip.file(zipPath, fileData, { binary: true });
-                } catch (err) {
-                    skippedFiles.push(item.fullName + ' (读取失败: ' + err.message + ')');
-                }
-            }
-
-            if (skippedFiles.length > 0) {
-                const skipMessage = '以下文件被跳过:\n' + skippedFiles.join('\n');
-                alert(skipMessage);
-            }
-
-            try {
                 const blob = await zip.generateAsync({ type: 'blob' });
-                saveAs(blob, 'renamed_files_export.zip');
-                renameStatusSpan.textContent = '🎉 ZIP导出成功！共处理文件，跳过 ' + skippedFiles.length + ' 个';
+                if (safeSaveAs(blob, 'renamed_files_export.zip')) {
+                    setStatusMessage('🎉 ZIP导出成功！成功 ' + successCount + ' 个，跳过 ' + skippedFiles.length + ' 个', 'success');
+                } else {
+                    setStatusMessage('❌ ZIP导出失败：文件保存被取消', 'error');
+                }
             } catch (err) {
                 alert('ZIP生成失败: ' + err.message);
-                renameStatusSpan.textContent = '❌ ZIP导出失败';
+                setStatusMessage('❌ ZIP导出失败: ' + err.message, 'error');
+            } finally {
+                setBusyState(false);
             }
         }
 
@@ -2136,50 +2639,79 @@
                 alert('没有文件可导出，请先选择源文件。');
                 return;
             }
+            if (State.isBusy) {
+                alert('操作进行中，请稍候。');
+                return;
+            }
             if (!window.showDirectoryPicker) {
                 alert('当前浏览器不支持直接导出到本地文件夹。请使用最新版 Chrome/Edge，或使用 ZIP 导出功能。');
                 return;
             }
+            if (!ensureRulesAppliedBeforeAction()) {
+                return;
+            }
 
+            setBusyState(true);
             try {
-                // 请求用户选择一个目标文件夹
                 const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+                const snapshot = State.renameMapping.map(function(item) {
+                    return {
+                        originalBase: item.originalBase,
+                        newBase: item.newBase,
+                        ext: item.ext,
+                        fullName: item.fullName,
+                        fileObj: item.fileObj,
+                        relativePath: item.relativePath,
+                        dirPath: item.dirPath
+                    };
+                });
+
                 let successCount = 0;
                 const skippedFiles = [];
-                const pathCache = new Map(); // 缓存已创建的目录句柄，提高效率
+                const pathCache = new Map();
 
-                renameStatusSpan.textContent = '⏳ 正在导出文件到文件夹，请稍候...';
+                setStatusMessage('⏳ 正在导出文件到文件夹，请稍候...', 'info');
 
-                for (let i = 0; i < State.renameMapping.length; i++) {
-                    const item = State.renameMapping[i];
+                for (let i = 0; i < snapshot.length; i++) {
+                    const item = snapshot[i];
                     const newFullName = item.newBase + item.ext;
+                    const finalValidation = validateFinalFilename(item.newBase, item.ext);
+                    if (!finalValidation.valid) {
+                        skippedFiles.push(item.fullName + ' (文件名不合法: ' + finalValidation.reason + ')');
+                        continue;
+                    }
+
                     let targetDirHandle = dirHandle;
 
-                    // 1. 处理多级目录结构
                     if (State.preserveStructure && item.dirPath) {
                         const normalizedDir = item.dirPath.replace(/\\/g, '/');
                         const cleanParts = normalizedDir.split('/').map(function(part) {
                             return safePathComponent(part);
                         }).filter(function(part) { return part.length > 0; });
-                        
+
                         let currentPath = '';
+                        let dirCreationFailed = false;
                         for (let part of cleanParts) {
                             currentPath = currentPath ? currentPath + '/' + part : part;
-                            if (!pathCache.has(currentPath)) {
-                                // 递归创建子文件夹
-                                targetDirHandle = await targetDirHandle.getDirectoryHandle(part, { create: true });
-                                pathCache.set(currentPath, targetDirHandle);
-                            } else {
-                                targetDirHandle = pathCache.get(currentPath);
+                            try {
+                                if (!pathCache.has(currentPath)) {
+                                    targetDirHandle = await targetDirHandle.getDirectoryHandle(part, { create: true });
+                                    pathCache.set(currentPath, targetDirHandle);
+                                } else {
+                                    targetDirHandle = pathCache.get(currentPath);
+                                }
+                            } catch (dirError) {
+                                skippedFiles.push(item.fullName + ' (目录创建失败: ' + dirError.message + ')');
+                                dirCreationFailed = true;
+                                break;
                             }
                         }
+                        if (dirCreationFailed) continue;
                     }
 
-                    // 2. 检查同名文件
                     let fileHandle = null;
                     try {
                         fileHandle = await targetDirHandle.getFileHandle(newFullName);
-                        // 如果获取到了，说明文件已存在
                         if (!State.overwrite) {
                             skippedFiles.push(item.fullName + ' (目标文件夹中已存在同名文件)');
                             continue;
@@ -2188,40 +2720,37 @@
                         // 文件不存在，正常进入下一步
                     }
 
-                    // 3. 写入文件内容
                     try {
                         fileHandle = await targetDirHandle.getFileHandle(newFullName, { create: true });
                         const writable = await fileHandle.createWritable();
-                        // 【优化】直接写入 Blob 对象，利用浏览器底层流式写入，避免内存溢出
                         await writable.write(item.fileObj);
                         await writable.close();
                         successCount++;
-                        
-                        // 更新一下状态栏进度
-                        if (i % 10 === 0 || i === State.renameMapping.length - 1) {
-                            renameStatusSpan.textContent = `⏳ 正在导出... (${i + 1}/${State.renameMapping.length})`;
-                        }
-                    } catch (err) {
-                        skippedFiles.push(item.fullName + ' (写入失败: ' + err.message + ')');
+                    } catch (writeError) {
+                        skippedFiles.push(item.fullName + ' (写入失败: ' + writeError.message + ')');
+                    }
+
+                    if (i % 10 === 0 || i === snapshot.length - 1) {
+                        setStatusMessage('⏳ 正在导出... (' + (i + 1) + '/' + snapshot.length + ')', 'info');
                     }
                 }
 
                 if (skippedFiles.length > 0) {
-                    const skipMessage = '以下文件被跳过:\n' + skippedFiles.join('\n');
-                    alert(skipMessage);
+                    const displaySkips = skippedFiles.slice(0, 15).join('\n') + (skippedFiles.length > 15 ? '\n... 另有 ' + (skippedFiles.length - 15) + ' 个文件被跳过' : '');
+                    alert('以下文件被跳过:\n' + displaySkips);
                 }
-                
-                renameStatusSpan.textContent = `🎉 导出完成！成功写入 ${successCount} 个文件，跳过 ${skippedFiles.length} 个。`;
 
+                setStatusMessage('🎉 导出完成！成功写入 ' + successCount + ' 个文件，跳过 ' + skippedFiles.length + ' 个。', 'success');
             } catch (err) {
                 if (err.name === 'AbortError') {
-                    // 用户手动取消了选择器
-                    renameStatusSpan.textContent = '⏹️ 已取消导出。';
+                    setStatusMessage('⏹️ 已取消导出。', 'info');
                 } else {
                     console.error(err);
                     alert('导出到文件夹失败: ' + err.message);
-                    renameStatusSpan.textContent = '❌ 导出到文件夹失败。';
+                    setStatusMessage('❌ 导出到文件夹失败: ' + err.message, 'error');
                 }
+            } finally {
+                setBusyState(false);
             }
         }
 
@@ -2232,15 +2761,19 @@
             if (saved) {
                 try {
                     const pos = JSON.parse(saved);
-                    modalContainer.style.left = pos.left + 'px';
-                    modalContainer.style.top = pos.top + 'px';
-                    modalContainer.style.width = pos.width + 'px';
-                    modalContainer.style.height = pos.height + 'px';
+                    const width = Math.max(340, Math.min(window.innerWidth - 20, pos.width || 800));
+                    const height = Math.max(300, Math.min(window.innerHeight - 20, pos.height || 500));
+                    const left = Math.max(0, Math.min(window.innerWidth - width, pos.left || 0));
+                    const top = Math.max(0, Math.min(window.innerHeight - height, pos.top || 0));
+                    modalContainer.style.left = left + 'px';
+                    modalContainer.style.top = top + 'px';
+                    modalContainer.style.width = width + 'px';
+                    modalContainer.style.height = height + 'px';
                     return;
                 } catch (e) {}
             }
-            const defaultWidth = Math.min(900, window.innerWidth * 0.85);
-            const defaultHeight = Math.min(600, window.innerHeight * 0.7);
+            const defaultWidth = Math.min(900, Math.max(340, window.innerWidth * 0.85));
+            const defaultHeight = Math.min(600, Math.max(300, window.innerHeight * 0.7));
             modalContainer.style.left = Math.max(0, (window.innerWidth - defaultWidth) / 2) + 'px';
             modalContainer.style.top = Math.max(0, (window.innerHeight - defaultHeight) / 2) + 'px';
             modalContainer.style.width = defaultWidth + 'px';
@@ -2255,7 +2788,21 @@
                 width: parseInt(modalContainer.style.width, 10) || 800,
                 height: parseInt(modalContainer.style.height, 10) || 500
             };
-            localStorage.setItem(storageKey, JSON.stringify(position));
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(position));
+            } catch (e) {}
+        }
+
+        function clampModalPosition() {
+            if (!modalContainer || !globalModal.classList.contains('active')) return;
+            const width = modalContainer.offsetWidth;
+            const height = modalContainer.offsetHeight;
+            let left = parseInt(modalContainer.style.left, 10) || 0;
+            let top = parseInt(modalContainer.style.top, 10) || 0;
+            left = Math.max(0, Math.min(window.innerWidth - width, left));
+            top = Math.max(0, Math.min(window.innerHeight - height, top));
+            modalContainer.style.left = left + 'px';
+            modalContainer.style.top = top + 'px';
         }
 
         function initModalDragResize() {
@@ -2345,6 +2892,8 @@
                 e.stopPropagation();
                 e.preventDefault();
             });
+
+            window.addEventListener('resize', clampModalPosition);
         }
 
         function closeModal() {
@@ -2362,7 +2911,7 @@
             const colgroup = document.getElementById('tableColGroup');
             if (!table || !colgroup) return;
             const cols = colgroup.querySelectorAll('col');
-            if (State.columnWidths && State.columnWidths.length === 4) {
+            if (State.columnWidths && State.columnWidths.length === cols.length) {
                 for (let i = 0; i < cols.length; i++) {
                     cols[i].style.width = State.columnWidths[i] + '%';
                 }
@@ -2392,9 +2941,9 @@
             function onColumnResizeEnd() {
                 if (isResizingColumn) {
                     const widths = [];
-                    for (let i = 0; i < 4; i++) {
+                    for (let i = 0; i < cols.length; i++) {
                         const col = getColElement(i);
-                        widths.push(col ? parseFloat(col.style.width) || 25 : 25);
+                        widths.push(col ? parseFloat(col.style.width) || (100 / cols.length) : (100 / cols.length));
                     }
                     State.columnWidths = widths;
                     saveFullStateToDB();
@@ -2460,12 +3009,12 @@
             } catch (dbError) {
                 console.warn('数据库打开失败，应用将以纯内存模式运行', dbError);
             }
-            
+
             if (db && !isDbDisabled) {
                 try {
                     await Promise.race([
                         dbClearStore(STORE_FILES),
-                        new Promise((_, reject) => setTimeout(() => reject(new Error('清理超时')), 2000))
+                        new Promise((resolve) => setTimeout(resolve, 2000))
                     ]);
                 } catch (e) {
                     console.warn('清理旧文件缓存失败或超时，已忽略', e);
@@ -2477,8 +3026,8 @@
             } catch (loadError) {
                 console.warn('加载持久化状态失败，使用默认设置', loadError);
             }
-            
-            requestPersistentStorage().catch(e => console.warn('请求持久存储失败', e));
+
+            requestPersistentStorage().catch(function(e) { console.warn('请求持久存储失败', e); });
 
             applyTheme(State.theme);
 
@@ -2494,11 +3043,11 @@
                 State.currentMode = 'prefix';
             }
 
-            updateParamArea();
+            updateParamArea(false);
             renderTable();
             updateSrcFileCount();
+            updateDirtyIndicator();
 
-            // 如果浏览器支持直接写入文件夹，则显示该按钮
             if (window.showDirectoryPicker) {
                 document.getElementById('exportFolderBtn').style.display = 'inline-flex';
             }
@@ -2506,25 +3055,57 @@
             // ==================== 事件绑定 ====================
 
             document.getElementById('selectSourceBtn').addEventListener('click', function() {
+                if (State.isBusy) return;
                 const fileInput = document.createElement('input');
                 fileInput.type = 'file';
                 fileInput.webkitdirectory = true;
                 fileInput.multiple = true;
                 fileInput.onchange = function(e) {
                     if (e.target.files.length > 0) {
-                        handleFileSelection(Array.from(e.target.files));
+                        handleFileSelection(Array.from(e.target.files), false);
+                    }
+                };
+                fileInput.click();
+            });
+
+            document.getElementById('selectFilesBtn').addEventListener('click', function() {
+                if (State.isBusy) return;
+                const fileInput = document.createElement('input');
+                fileInput.type = 'file';
+                fileInput.multiple = true;
+                fileInput.onchange = function(e) {
+                    if (e.target.files.length > 0) {
+                        handleFileSelection(Array.from(e.target.files), false);
+                    }
+                };
+                fileInput.click();
+            });
+
+            document.getElementById('appendFilesBtn').addEventListener('click', function() {
+                if (State.isBusy) return;
+                const fileInput = document.createElement('input');
+                fileInput.type = 'file';
+                fileInput.multiple = true;
+                fileInput.onchange = function(e) {
+                    if (e.target.files.length > 0) {
+                        handleFileSelection(Array.from(e.target.files), true);
                     }
                 };
                 fileInput.click();
             });
 
             document.getElementById('clearFilesBtn').addEventListener('click', clearAllFiles);
-            document.getElementById('applyRuleBtn').addEventListener('click', applyRuleToAll);
+
+            document.getElementById('applyRuleBtn').addEventListener('click', function() {
+                applyRuleToAll(false);
+            });
+
             document.getElementById('previewRenameBtn').addEventListener('click', showPreviewModal);
             document.getElementById('startRenameBtn').addEventListener('click', exportZip);
             document.getElementById('exportFolderBtn').addEventListener('click', exportToLocalFolder);
 
             document.getElementById('importMappingBtn').addEventListener('click', function() {
+                if (State.isBusy) return;
                 const fileInput = document.createElement('input');
                 fileInput.type = 'file';
                 fileInput.accept = '.txt,.csv,.xlsx,.xls';
@@ -2537,13 +3118,16 @@
             });
 
             document.getElementById('pasteMappingBtn').addEventListener('click', function() {
-                const text = prompt('请粘贴映射文本 (每行格式: 原始主体=新主体)');
-                if (text !== null && text.trim() !== '') {
-                    applyMappingFromText(text);
-                }
+                if (State.isBusy) return;
+                showTextEditorModal('粘贴映射文本', '', '每行格式：原始主体=新主体', function(text) {
+                    if (text && text.trim() !== '') {
+                        applyMappingFromText(text);
+                    }
+                });
             });
 
             document.getElementById('exportMappingTemplateBtn').addEventListener('click', function() {
+                if (State.isBusy) return;
                 if (!State.renameMapping.length) {
                     alert('没有映射数据可导出，请先选择源文件。');
                     return;
@@ -2562,16 +3146,32 @@
             });
 
             document.getElementById('globalResetBtn').addEventListener('click', function() {
+                if (State.isBusy) {
+                    alert('操作进行中，请稍候。');
+                    return;
+                }
                 if (confirm('⚠️ 重置将清除所有本地数据和缓存，包括设置、预设和文件缓存。确定继续吗？')) {
                     if (db) {
-                        db.close();
+                        try { db.close(); } catch (e) {}
                         db = null;
                     }
                     try {
-                        indexedDB.deleteDatabase(DB_NAME);
-                    } catch (e) {}
-                    localStorage.clear();
-                    location.reload();
+                        const deleteRequest = indexedDB.deleteDatabase(DB_NAME);
+                        deleteRequest.onsuccess = function() {
+                            localStorage.clear();
+                            location.reload();
+                        };
+                        deleteRequest.onerror = function() {
+                            localStorage.clear();
+                            location.reload();
+                        };
+                        deleteRequest.onblocked = function() {
+                            alert('数据库被其他标签页占用，请关闭其他标签页后重试。');
+                        };
+                    } catch (e) {
+                        localStorage.clear();
+                        location.reload();
+                    }
                 }
             });
 
@@ -2585,7 +3185,10 @@
             const renameModeRadios = document.querySelectorAll('input[name="renameMode"]');
             for (let i = 0; i < renameModeRadios.length; i++) {
                 renameModeRadios[i].addEventListener('change', function() {
-                    updateParamArea();
+                    if (State.isBusy) return;
+                    State.parametersDirty = true;
+                    updateParamArea(false);
+                    updateDirtyIndicator();
                 });
             }
 
@@ -2618,18 +3221,9 @@
             initModalDragResize();
             initColumnResizing();
 
-            // 检查第三方核心库加载状态
-            const missingLibs = [];
-            if (typeof JSZip === 'undefined') missingLibs.push('JSZip (ZIP导出不可用)');
-            if (typeof saveAs === 'undefined') missingLibs.push('FileSaver (文件保存不可用)');
-            if (typeof XLSX === 'undefined') missingLibs.push('SheetJS (Excel处理不可用)');
-
-            if (missingLibs.length > 0) {
-                renameStatusSpan.textContent = '⚠️ 部分组件加载失败: ' + missingLibs.join(', ') + ' (请检查网络后刷新)';
-                renameStatusSpan.style.color = '#b23b3b';
-            } else {
-                renameStatusSpan.textContent = '✅ 就绪 · 设置已持久化 | 支持直接保存到本地文件夹 | 表头可拖拽调节列宽';
-                renameStatusSpan.style.color = '';
+            const missingLibs = checkLibrariesAndDisableButtons();
+            if (missingLibs.length === 0) {
+                setStatusMessage('✅ 就绪 · 设置已持久化 | 支持直接保存到本地文件夹 | 表头可拖拽调节列宽', 'success');
             }
         }
 
@@ -2643,12 +3237,10 @@
         window.addEventListener('beforeunload', function() {
             if (db) {
                 try {
-                    // 在关闭前强制立即同步保存一次，防止防抖导致的数据丢失
-                    saveFullStateToDB().catch(() => {});
+                    saveFullStateToDB().catch(function() {});
                 } catch (e) {}
             }
         });
-
     })();
 </script>
 </body>
