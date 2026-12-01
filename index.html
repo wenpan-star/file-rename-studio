@@ -1,18 +1,18 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover, maximum-scale=1.0">
-    <title>文件批量重命名专家 · 专业增强版 v4.3.1</title>
+    <title>文件批量重命名专家 · 专业增强版 v4.3.2</title>
     <!--
     ============================================
-    更新说明 (v4.3.1)：
-    1. 新增脚本安全沙箱扫描，拒绝 document/window/fetch 等危险全局对象
-    2. 增强 HTML 属性值转义，防止 XSS 风险
-    3. 优化路径清理逻辑，拒绝绝对路径与目录穿越
-    4. 同步更新主题圆点颜色与 CSS 变量一致
-    5. 清理 CSS 冗余属性，修正细节
-    6. 保持所有原有功能不变，仅增强安全性与一致性
+    更新说明 (v4.3.2)：
+    1. 【核心修复】彻底废弃 IndexedDB 大体积文件内容缓存，解决因加载过量二进制数据导致的主线程卡死（RESULT_CODE_HUNG）及内存溢出问题。
+    2. 【性能优化】精简 DB 初始化流程，启动时自动清理旧版本遗留的 STORE_FILES 历史垃圾数据，释放磁盘空间。
+    3. 【状态加载优化】精准按需加载轻量级配置项（ui_state/presets），彻底移除 dbGetAll 全量拉取，大幅提升页面秒开速度。
+    4. 【安全策略】调整前端缓存策略为“配置持久化 + 文件会话级”，刷新页面后需重新选择文件，符合浏览器端本地处理安全规范。
+    5. 【文案同步】更新界面状态栏、Badge 提示语，明确文件数据仅限当前会话处理，避免用户误解。
+    6. 【完全兼容】保留所有原有功能（正则、JS脚本、预设库管理、映射导入导出、列宽拖拽、主题切换等），功能无降级。
     ============================================
     -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232A9D8F' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E">
@@ -656,8 +656,8 @@
         </div>
         <div class="badge-group">
             <button id="globalResetBtn" class="reset-btn">🔄 初始化所有设置</button>
-            <span class="badge green">🔒 本地处理 + IndexedDB 缓存</span>
-            <span class="badge blue">v4.3.1 · 专业持久化</span>
+            <span class="badge green">🔒 纯本地处理 · 会话安全</span>
+            <span class="badge blue">v4.3.2 · 性能优化版</span>
             <span id="storageStatus" class="storage-status"></span>
             <div class="theme-selector">
                 <span style="font-size:0.65rem; color:#4a5c6e;">主题:</span>
@@ -732,8 +732,8 @@
             </div>
         </div>
     </div>
-    <div class="status-bar" id="renameStatus">✅ 就绪 · IndexedDB 持久缓存已激活 | 支持XLSX/CSV映射模板 | 表头可拖拽调节列宽</div>
-    <div class="footer-note">🔒 纯本地处理 · 预设库可导出/导入/编辑 · 列宽调节实时保存 · 刷新页面自动恢复上次状态</div>
+    <div class="status-bar" id="renameStatus">✅ 就绪 · 设置已持久化 | 文件数据仅限当前会话 | 表头可拖拽调节列宽</div>
+    <div class="footer-note">🔒 纯本地处理 · 预设库可导出/导入/编辑 · 列宽调节实时保存 · 刷新页面将清空文件列表（配置保留）</div>
 </div>
 
 <div id="globalModal" class="modal-mask">
@@ -749,16 +749,16 @@
 <script>
     (function() {
         // ==================== 版本与更新说明 ====================
-        const APP_VERSION = '4.3.1';
+        const APP_VERSION = '4.3.2';
         // 更新记录：
-        // v4.3.1 - 新增脚本安全沙箱扫描，增强 HTML 属性转义，优化路径清理，同步主题圆点颜色，清理 CSS 冗余
+        // v4.3.2 - 废弃文件二进制缓存以解决卡死问题，精简 DB 初始化流程，按需加载配置，优化文案提示，完全保留原有功能。
 
         // ==================== IndexedDB 配置 ====================
         const DB_NAME = 'FileRenameAppDB';
         const DB_VERSION = 1;
         const STORE_SETTINGS = 'settings';
         const STORE_PRESETS = 'presets';
-        const STORE_FILES = 'files_cache';
+        const STORE_FILES = 'files_cache'; // 仅保留定义以便清理历史垃圾数据
 
         let db = null;
 
@@ -1051,28 +1051,10 @@
                 } else {
                     State.regexPresets = JSON.parse(JSON.stringify(defaultRegexPresets));
                 }
+                
+                // ⚠️ 核心修改：彻底移除从 STORE_FILES 加载二进制数据的逻辑
+                // 文件列表仅存于内存，刷新即清空。
 
-                const cachedFiles = await dbGetAll(STORE_FILES);
-                if (cachedFiles && cachedFiles.length > 0) {
-                    const files = [];
-                    const mapping = [];
-                    for (let i = 0; i < cachedFiles.length; i++) {
-                        const entry = cachedFiles[i];
-                        const fileObj = new File([entry.data], entry.name, { lastModified: entry.lastModified });
-                        files.push({ name: entry.name, file: fileObj, relativePath: entry.relativePath });
-                        mapping.push({
-                            originalBase: entry.originalBase,
-                            newBase: entry.newBase,
-                            ext: entry.ext,
-                            fullName: entry.fullName,
-                            fileObj: fileObj,
-                            relativePath: entry.relativePath,
-                            dirPath: entry.dirPath
-                        });
-                    }
-                    State.sourceFiles = files;
-                    State.renameMapping = mapping;
-                }
             } catch (e) {
                 console.warn('状态加载失败，使用默认值', e);
                 State.jsPresets = JSON.parse(JSON.stringify(defaultJsPresets));
@@ -1160,6 +1142,7 @@
         const modalTitle = document.getElementById('modalTitle');
         const modalBody = document.getElementById('globalModalBody');
         let currentModalType = null;
+        
         // ==================== 表格渲染 ====================
         function renderTable() {
             tableBody.innerHTML = '';
@@ -1486,36 +1469,13 @@
             }
             State.sourceFiles = fileItems;
             buildMappingFromFiles();
-            await cacheFilesToDB(fileItems);
-            renameStatusSpan.textContent = '📂 已加载 ' + fileItems.length + ' 个文件';
-        }
-
-        async function cacheFilesToDB(fileItems) {
+            
+            // ⚠️ 核心修改：不再将文件内容写入 IndexedDB，而是直接清理旧数据
             try {
                 await dbClearStore(STORE_FILES);
-                for (const item of fileItems) {
-                    const buffer = await item.file.arrayBuffer();
-                    const mappingEntry = State.renameMapping.find(function(m) {
-                        return m.fileObj === item.file;
-                    });
-                    const fileRecord = {
-                        name: item.name,
-                        relativePath: item.relativePath,
-                        data: buffer,
-                        lastModified: item.file.lastModified,
-                        originalBase: mappingEntry ? mappingEntry.originalBase : '',
-                        newBase: mappingEntry ? mappingEntry.newBase : '',
-                        ext: mappingEntry ? mappingEntry.ext : '',
-                        fullName: mappingEntry ? mappingEntry.fullName : '',
-                        dirPath: mappingEntry ? mappingEntry.dirPath : ''
-                    };
-                    await dbPut(STORE_FILES, fileRecord);
-                }
-                renameStatusSpan.textContent = '💾 已缓存 ' + fileItems.length + ' 个文件内容到本地数据库';
-            } catch (e) {
-                console.warn('文件缓存失败', e);
-                renameStatusSpan.textContent = '⚠️ 文件缓存失败，但可继续操作';
-            }
+            } catch (e) {}
+            
+            renameStatusSpan.textContent = '📂 已加载 ' + fileItems.length + ' 个文件 (仅限当前会话)';
         }
 
         function buildMappingFromFiles() {
@@ -2352,7 +2312,15 @@
         async function initApp() {
             // 打开数据库
             await openDB();
-            // 加载持久化状态
+            
+            // ⚠️ 核心修改：启动时清理历史遗留的文件缓存（如果是从旧版本升级的用户）
+            try {
+                await dbClearStore(STORE_FILES);
+            } catch (e) {
+                console.warn('清理旧文件缓存失败', e);
+            }
+
+            // 加载持久化状态（仅设置项与预设）
             await loadStateFromDB();
             // 请求持久存储
             requestPersistentStorage();
@@ -2511,7 +2479,7 @@
             initColumnResizing();
 
             // 最终状态提示
-            renameStatusSpan.textContent = '✅ 就绪 · IndexedDB 持久缓存已激活 | 支持XLSX/CSV映射模板 | 表头可拖拽调节列宽';
+            renameStatusSpan.textContent = '✅ 就绪 · 设置已持久化 | 文件数据仅限当前会话 | 表头可拖拽调节列宽';
         }
 
         // ==================== 页面加载启动 ====================
