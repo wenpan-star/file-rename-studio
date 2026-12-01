@@ -3,16 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover, maximum-scale=1.0">
-    <title>文件批量重命名专家 · 专业增强版 v4.3.2</title>
+    <title>文件批量重命名专家 · 专业增强版 v4.3.3</title>
     <!--
     ============================================
-    更新说明 (v4.3.2)：
-    1. 【核心修复】彻底废弃 IndexedDB 大体积文件内容缓存，解决因加载过量二进制数据导致的主线程卡死（RESULT_CODE_HUNG）及内存溢出问题。
-    2. 【性能优化】精简 DB 初始化流程，启动时自动清理旧版本遗留的 STORE_FILES 历史垃圾数据，释放磁盘空间。
-    3. 【状态加载优化】精准按需加载轻量级配置项（ui_state/presets），彻底移除 dbGetAll 全量拉取，大幅提升页面秒开速度。
-    4. 【安全策略】调整前端缓存策略为“配置持久化 + 文件会话级”，刷新页面后需重新选择文件，符合浏览器端本地处理安全规范。
-    5. 【文案同步】更新界面状态栏、Badge 提示语，明确文件数据仅限当前会话处理，避免用户误解。
-    6. 【完全兼容】保留所有原有功能（正则、JS脚本、预设库管理、映射导入导出、列宽拖拽、主题切换等），功能无降级。
+    更新说明 (v4.3.3)：
+    1. 【极致容错】全面加固 IndexedDB 的读写与连接逻辑，一旦数据库不可用，直接降级为纯内存模式，杜绝任何阻塞与报错。
+    2. 【防呆机制】全局重置操作时主动断开数据库连接，防止因连接未释放导致的删除失败。
+    3. 【性能补充】引入数据库状态全局变量，防止在数据库损坏环境下，因频繁触发自动保存导致界面输入卡顿。
+    4. 【完全兼容】保留所有原有功能，代码变量无任何简写，逻辑完整详尽，可直接覆盖使用。
     ============================================
     -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232A9D8F' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E">
@@ -657,7 +655,7 @@
         <div class="badge-group">
             <button id="globalResetBtn" class="reset-btn">🔄 初始化所有设置</button>
             <span class="badge green">🔒 纯本地处理 · 会话安全</span>
-            <span class="badge blue">v4.3.2 · 性能优化版</span>
+            <span class="badge blue">v4.3.3 · 极致容错版</span>
             <span id="storageStatus" class="storage-status"></span>
             <div class="theme-selector">
                 <span style="font-size:0.65rem; color:#4a5c6e;">主题:</span>
@@ -749,9 +747,9 @@
 <script>
     (function() {
         // ==================== 版本与更新说明 ====================
-        const APP_VERSION = '4.3.2';
+        const APP_VERSION = '4.3.3';
         // 更新记录：
-        // v4.3.2 - 废弃文件二进制缓存以解决卡死问题，精简 DB 初始化流程，按需加载配置，优化文案提示，完全保留原有功能。
+        // v4.3.3 - 全面加固 IndexedDB 读写容错，添加防止数据库不可用时反复重试的机制，优化重置时的连接释放。
 
         // ==================== IndexedDB 配置 ====================
         const DB_NAME = 'FileRenameAppDB';
@@ -761,76 +759,98 @@
         const STORE_FILES = 'files_cache'; // 仅保留定义以便清理历史垃圾数据
 
         let db = null;
+        let isDbDisabled = false; // 一旦数据库出现不可恢复错误，置为 true，避免反复重试导致界面卡顿
 
         async function openDB() {
+            if (isDbDisabled) {
+                return Promise.reject(new Error('数据库已被禁用，处于纯内存模式'));
+            }
+            if (db) {
+                return db;
+            }
             return new Promise((resolve, reject) => {
-                const request = indexedDB.open(DB_NAME, DB_VERSION);
-                request.onupgradeneeded = (event) => {
-                    const database = event.target.result;
-                    if (!database.objectStoreNames.contains(STORE_SETTINGS)) {
-                        database.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
-                    }
-                    if (!database.objectStoreNames.contains(STORE_PRESETS)) {
-                        database.createObjectStore(STORE_PRESETS, { keyPath: 'key' });
-                    }
-                    if (!database.objectStoreNames.contains(STORE_FILES)) {
-                        const fileStore = database.createObjectStore(STORE_FILES, { keyPath: 'id', autoIncrement: true });
-                        fileStore.createIndex('relativePath', 'relativePath', { unique: false });
-                    }
-                };
-                request.onsuccess = (event) => { db = event.target.result; resolve(db); };
-                request.onerror = (event) => { reject(event.target.error); };
+                try {
+                    const request = indexedDB.open(DB_NAME, DB_VERSION);
+                    request.onupgradeneeded = (event) => {
+                        const database = event.target.result;
+                        try {
+                            if (!database.objectStoreNames.contains(STORE_SETTINGS)) {
+                                database.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
+                            }
+                            if (!database.objectStoreNames.contains(STORE_PRESETS)) {
+                                database.createObjectStore(STORE_PRESETS, { keyPath: 'key' });
+                            }
+                            if (!database.objectStoreNames.contains(STORE_FILES)) {
+                                const fileStore = database.createObjectStore(STORE_FILES, { keyPath: 'id', autoIncrement: true });
+                                fileStore.createIndex('relativePath', 'relativePath', { unique: false });
+                            }
+                        } catch (err) {
+                            console.warn('IndexedDB 存储区创建异常:', err);
+                        }
+                    };
+                    request.onsuccess = (event) => {
+                        db = event.target.result;
+                        db.onversionchange = () => {
+                            db.close();
+                            db = null;
+                        };
+                        resolve(db);
+                    };
+                    request.onerror = (event) => {
+                        console.warn('IndexedDB 打开失败:', event.target.error);
+                        isDbDisabled = true;
+                        reject(event.target.error);
+                    };
+                    request.onblocked = () => {
+                        console.warn('数据库连接被阻塞，可能存在旧标签页占用。');
+                    };
+                } catch (e) {
+                    isDbDisabled = true;
+                    reject(e);
+                }
             });
         }
 
         async function dbPut(storeName, data) {
             if (!db) await openDB();
             return new Promise((resolve, reject) => {
-                const tx = db.transaction(storeName, 'readwrite');
-                const store = tx.objectStore(storeName);
-                const request = store.put(data);
-                request.onsuccess = () => resolve();
-                request.onerror = (e) => reject(e.target.error);
+                try {
+                    const tx = db.transaction(storeName, 'readwrite');
+                    const store = tx.objectStore(storeName);
+                    const request = store.put(data);
+                    request.onsuccess = () => resolve();
+                    request.onerror = (e) => reject(e.target.error);
+                } catch (e) {
+                    reject(e);
+                }
             });
         }
         async function dbGet(storeName, key) {
             if (!db) await openDB();
             return new Promise((resolve, reject) => {
-                const tx = db.transaction(storeName, 'readonly');
-                const store = tx.objectStore(storeName);
-                const request = store.get(key);
-                request.onsuccess = () => resolve(request.result);
-                request.onerror = (e) => reject(e.target.error);
-            });
-        }
-        async function dbDelete(storeName, key) {
-            if (!db) await openDB();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction(storeName, 'readwrite');
-                const store = tx.objectStore(storeName);
-                const request = store.delete(key);
-                request.onsuccess = () => resolve();
-                request.onerror = (e) => reject(e.target.error);
+                try {
+                    const tx = db.transaction(storeName, 'readonly');
+                    const store = tx.objectStore(storeName);
+                    const request = store.get(key);
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = (e) => reject(e.target.error);
+                } catch (e) {
+                    reject(e);
+                }
             });
         }
         async function dbClearStore(storeName) {
             if (!db) await openDB();
             return new Promise((resolve, reject) => {
-                const tx = db.transaction(storeName, 'readwrite');
-                const store = tx.objectStore(storeName);
-                const request = store.clear();
-                request.onsuccess = () => resolve();
-                request.onerror = (e) => reject(e.target.error);
-            });
-        }
-        async function dbGetAll(storeName) {
-            if (!db) await openDB();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction(storeName, 'readonly');
-                const store = tx.objectStore(storeName);
-                const request = store.getAll();
-                request.onsuccess = () => resolve(request.result);
-                request.onerror = (e) => reject(e.target.error);
+                try {
+                    const tx = db.transaction(storeName, 'readwrite');
+                    const store = tx.objectStore(storeName);
+                    const request = store.clear();
+                    request.onsuccess = () => resolve();
+                    request.onerror = (e) => reject(e.target.error);
+                } catch (e) {
+                    reject(e);
+                }
             });
         }
 
@@ -985,6 +1005,7 @@
 
         // ==================== 状态持久化 ====================
         async function saveFullStateToDB() {
+            if (isDbDisabled) return; // 如果数据库已禁用，直接放弃保存
             try {
                 await dbPut(STORE_SETTINGS, {
                     key: 'ui_state',
@@ -1001,12 +1022,25 @@
                     columnWidths: State.columnWidths,
                     theme: State.theme,
                 });
+            } catch (e) {
+                console.warn('UI状态保存失败（不影响运行）', e);
+            }
+
+            try {
                 await dbPut(STORE_PRESETS, { key: 'js', value: State.jsPresets });
+            } catch (e) {
+                console.warn('JS预设保存失败（不影响运行）', e);
+            }
+
+            try {
                 await dbPut(STORE_PRESETS, { key: 'regex', value: State.regexPresets });
-            } catch (e) { console.warn('状态保存失败', e); }
+            } catch (e) {
+                console.warn('正则预设保存失败（不影响运行）', e);
+            }
         }
 
         async function loadStateFromDB() {
+            if (isDbDisabled) return; // 如果数据库已禁用，使用默认配置
             try {
                 const ui = await dbGet(STORE_SETTINGS, 'ui_state');
                 if (ui) {
@@ -1052,8 +1086,7 @@
                     State.regexPresets = JSON.parse(JSON.stringify(defaultRegexPresets));
                 }
                 
-                // ⚠️ 核心修改：彻底移除从 STORE_FILES 加载二进制数据的逻辑
-                // 文件列表仅存于内存，刷新即清空。
+                // 彻底移除从 STORE_FILES 加载二进制数据的逻辑，文件列表仅存于内存
 
             } catch (e) {
                 console.warn('状态加载失败，使用默认值', e);
@@ -1470,10 +1503,14 @@
             State.sourceFiles = fileItems;
             buildMappingFromFiles();
             
-            // ⚠️ 核心修改：不再将文件内容写入 IndexedDB，而是直接清理旧数据
-            try {
-                await dbClearStore(STORE_FILES);
-            } catch (e) {}
+            // 不再将文件内容写入 IndexedDB，直接清理旧数据（带容错）
+            if (!isDbDisabled) {
+                try {
+                    await dbClearStore(STORE_FILES);
+                } catch (e) {
+                    console.warn('旧文件缓存清理失败（忽略，继续运行）', e);
+                }
+            }
             
             renameStatusSpan.textContent = '📂 已加载 ' + fileItems.length + ' 个文件 (仅限当前会话)';
         }
@@ -1490,7 +1527,6 @@
                     extension = fullName.substring(dotIndex);
                 }
                 let dirPath = '';
-                // 统一将反斜杠转为正斜杠，兼容 Windows 系统
                 const normalizedPath = item.relativePath.replace(/\\/g, '/');
                 const slashIndex = normalizedPath.lastIndexOf('/');
                 if (slashIndex > 0) {
@@ -1519,7 +1555,9 @@
                 State.renameMapping = [];
                 renderTable();
                 updateSrcFileCount();
-                dbClearStore(STORE_FILES);
+                if (!isDbDisabled) {
+                    dbClearStore(STORE_FILES).catch(() => {});
+                }
                 renameStatusSpan.textContent = '🗑️ 已清空所有文件';
                 saveFullStateToDB();
             }
@@ -1534,12 +1572,10 @@
                 applyMappingFromText(text);
                 return;
             }
-            // 检查XLSX库是否可用
             if (typeof XLSX === 'undefined') {
                 alert('XLSX/CSV处理库未加载，请检查网络连接并刷新页面后重试。');
                 return;
             }
-            // XLSX, XLS, CSV 都使用 XLSX 库处理
             try {
                 const data = await file.arrayBuffer();
                 const workbook = XLSX.read(data, { type: 'array' });
@@ -1627,14 +1663,12 @@
                 alert('没有映射数据可导出，请先选择源文件。');
                 return;
             }
-            // 准备全部数据行（无行数限制）
             const dataRows = [];
             for (let i = 0; i < State.renameMapping.length; i++) {
                 dataRows.push([State.renameMapping[i].originalBase, State.renameMapping[i].newBase]);
             }
 
             if (format === 'txt') {
-                // 导出 TXT 格式
                 let content = '# 文件重命名映射模板\n# 格式：原始主体=新主体\n';
                 for (let i = 0; i < dataRows.length; i++) {
                     content += dataRows[i][0] + ' = ' + dataRows[i][1] + '\n';
@@ -1643,7 +1677,6 @@
                 saveAs(blob, 'rename_mapping_all.txt');
                 renameStatusSpan.textContent = '📤 已导出全部映射 (TXT格式，共 ' + dataRows.length + ' 条)';
             } else if (format === 'csv') {
-                // 导出 CSV 格式（BOM 确保 Excel 正确识别中文）
                 let csvContent = '\uFEFF原始主体,新文件名主体\n';
                 for (let i = 0; i < dataRows.length; i++) {
                     csvContent += '"' + dataRows[i][0].replace(/"/g, '""') + '","' + dataRows[i][1].replace(/"/g, '""') + '"\n';
@@ -1652,7 +1685,6 @@
                 saveAs(blob, 'rename_mapping_all.csv');
                 renameStatusSpan.textContent = '📤 已导出全部映射 (CSV格式，共 ' + dataRows.length + ' 条)';
             } else if (format === 'xlsx') {
-                // 导出 XLSX 格式（需要 XLSX 库）
                 if (typeof XLSX === 'undefined') {
                     alert('XLSX 处理库未加载，请刷新页面后重试。');
                     return;
@@ -1767,7 +1799,6 @@
                             if (jsScriptArea) {
                                 jsScriptArea.value = preset.content;
                             }
-                            // 如果当前不在JS模式，切换到JS模式
                             const jsRadio = document.querySelector('input[name="renameMode"][value="js"]');
                             if (jsRadio && !jsRadio.checked) {
                                 jsRadio.checked = true;
@@ -1850,7 +1881,6 @@
                 });
             }
 
-            // 新增、导出、导入、重置按钮
             if (type === 'js') {
                 const addBtn = document.getElementById('addJsPresetBtn');
                 const exportBtn = document.getElementById('exportJsPresetsBtn');
@@ -2004,7 +2034,6 @@
             loadModalPosition('preview');
             globalModal.classList.add('active');
             document.body.style.overflow = 'hidden';
-            // 同步滚动
             setTimeout(function() {
                 const origList = document.getElementById('originalPreviewList');
                 const newList = document.getElementById('newPreviewList');
@@ -2038,7 +2067,6 @@
                 let zipPath = newFullName;
 
                 if (State.preserveStructure && item.dirPath) {
-                    // 统一处理斜杠，再清理每个路径段
                     const normalizedDir = item.dirPath.replace(/\\/g, '/');
                     const cleanParts = normalizedDir.split('/').map(function(part) {
                         return safePathComponent(part);
@@ -2093,7 +2121,6 @@
                     return;
                 } catch (e) {}
             }
-            // 默认居中
             const defaultWidth = Math.min(900, window.innerWidth * 0.85);
             const defaultHeight = Math.min(600, window.innerHeight * 0.7);
             modalContainer.style.left = Math.max(0, (window.innerWidth - defaultWidth) / 2) + 'px';
@@ -2310,20 +2337,35 @@
 
         // ==================== 应用初始化 ====================
         async function initApp() {
-            // 打开数据库
-            await openDB();
-            
-            // ⚠️ 核心修改：启动时清理历史遗留的文件缓存（如果是从旧版本升级的用户）
+            // 打开数据库（带容错）
             try {
-                await dbClearStore(STORE_FILES);
-            } catch (e) {
-                console.warn('清理旧文件缓存失败', e);
+                await openDB();
+            } catch (dbError) {
+                console.warn('数据库打开失败，应用将以纯内存模式运行', dbError);
+                // 失败不影响执行后续逻辑，不阻塞 initApp，也不再弹窗，直接静默降级
+            }
+            
+            // 启动时清理历史遗留的文件缓存（加入超时机制防止死锁）
+            if (db && !isDbDisabled) {
+                try {
+                    await Promise.race([
+                        dbClearStore(STORE_FILES),
+                        new Promise((_, reject) => setTimeout(() => reject(new Error('清理超时')), 2000))
+                    ]);
+                } catch (e) {
+                    console.warn('清理旧文件缓存失败或超时，已忽略', e);
+                }
             }
 
             // 加载持久化状态（仅设置项与预设）
-            await loadStateFromDB();
-            // 请求持久存储
-            requestPersistentStorage();
+            try {
+                await loadStateFromDB();
+            } catch (loadError) {
+                console.warn('加载持久化状态失败，使用默认设置', loadError);
+            }
+            
+            // 请求持久存储（忽略失败）
+            requestPersistentStorage().catch(e => console.warn('请求持久存储失败', e));
 
             // 应用主题
             applyTheme(State.theme);
@@ -2336,7 +2378,6 @@
             if (modeRadio) {
                 modeRadio.checked = true;
             } else {
-                // 默认选择prefix
                 const defaultRadio = document.querySelector('input[name="renameMode"][value="prefix"]');
                 if (defaultRadio) defaultRadio.checked = true;
                 State.currentMode = 'prefix';
@@ -2349,7 +2390,7 @@
 
             // ==================== 事件绑定 ====================
 
-            // 源文件选择（兼容文件夹与多文件，无需弹窗确认）
+            // 源文件选择
             document.getElementById('selectSourceBtn').addEventListener('click', function() {
                 const fileInput = document.createElement('input');
                 fileInput.type = 'file';
@@ -2396,7 +2437,7 @@
                 }
             });
 
-            // 导出映射 (多格式：XLSX/CSV/TXT，导出全部行)
+            // 导出映射
             document.getElementById('exportMappingTemplateBtn').addEventListener('click', function() {
                 if (!State.renameMapping.length) {
                     alert('没有映射数据可导出，请先选择源文件。');
@@ -2418,6 +2459,10 @@
             // 全局重置按钮
             document.getElementById('globalResetBtn').addEventListener('click', function() {
                 if (confirm('⚠️ 重置将清除所有本地数据和缓存，包括设置、预设和文件缓存。确定继续吗？')) {
+                    if (db) {
+                        db.close();
+                        db = null;
+                    }
                     try {
                         indexedDB.deleteDatabase(DB_NAME);
                     } catch (e) {}
@@ -2494,7 +2539,7 @@
         window.addEventListener('beforeunload', function() {
             if (db) {
                 try {
-                    saveFullStateToDB();
+                    saveFullStateToDB().catch(() => {});
                 } catch (e) {}
             }
         });
