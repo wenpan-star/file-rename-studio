@@ -1,0 +1,2537 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover, maximum-scale=1.0">
+    <title>文件批量重命名专家 · 专业增强版 v4.3.1</title>
+    <!--
+    ============================================
+    更新说明 (v4.3.1)：
+    1. 新增脚本安全沙箱扫描，拒绝 document/window/fetch 等危险全局对象
+    2. 增强 HTML 属性值转义，防止 XSS 风险
+    3. 优化路径清理逻辑，拒绝绝对路径与目录穿越
+    4. 同步更新主题圆点颜色与 CSS 变量一致
+    5. 清理 CSS 冗余属性，修正细节
+    6. 保持所有原有功能不变，仅增强安全性与一致性
+    ============================================
+    -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232A9D8F' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary: #4d7fa6;
+            --primary-light: #6e9fc4;
+            --primary-soft: #e3f0f7;
+            --success: #4b8b6a;
+            --success-light: #6dac8a;
+            --danger: #c46060;
+            --danger-light: #d87a7a;
+            --warning: #c9883c;
+            --bg-body: linear-gradient(135deg, #f0f5fa 0%, #f8fbfd 100%);
+            --bg-card: #ffffff;
+            --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #1a2c3a;
+            --text-secondary: #3a4a5a;
+            --text-muted: #556676;
+            --border-color: rgba(180, 195, 215, 0.6);
+            --card-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.03);
+            --btn-bg: #f0f4f9;
+            --btn-text: #1c3146;
+            --btn-border: #c9d6e2;
+            --btn-hover-bg: #e0eaf3;
+            --btn-hover-shadow: 0 8px 16px -4px rgba(0,0,0,0.1);
+            --radius-xl: 1.4rem;
+            --radius-lg: 1rem;
+            --radius-md: 0.8rem;
+            --radius-sm: 0.6rem;
+            --transition: 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
+        }
+
+        /* 主题1：珊瑚海 */
+        body.theme-ocean {
+            --bg-body: linear-gradient(135deg, #ecf4fa 0%, #f4f9fd 100%);
+            --primary: #3878a2;
+            --primary-light: #5e9cc4;
+            --primary-soft: #d4e7f4;
+            --success: #448c68;
+            --success-light: #65aa86;
+            --danger: #c46060;
+            --danger-light: #d87a7a;
+            --warning: #c9883c;
+            --bg-card: #ffffff;
+            --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #172c3a;
+            --text-secondary: #354b5a;
+            --text-muted: #4f6576;
+            --border-color: rgba(56, 120, 162, 0.25);
+            --btn-bg: #edf5fa;
+            --btn-text: #173648;
+            --btn-border: #c2d7ea;
+            --btn-hover-bg: #dae9f4;
+        }
+
+        /* 主题2：薄荷冰 */
+        body.theme-emerald {
+            --bg-body: linear-gradient(135deg, #eaf6ef 0%, #f3faf6 100%);
+            --primary: #3b8a5c;
+            --primary-light: #5fa87e;
+            --primary-soft: #d2ecde;
+            --success: #367a50;
+            --success-light: #569e6e;
+            --danger: #c46060;
+            --danger-light: #d87a7a;
+            --warning: #c9883c;
+            --bg-card: #ffffff;
+            --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #182e20;
+            --text-secondary: #354c3c;
+            --text-muted: #4e6856;
+            --border-color: rgba(59, 138, 92, 0.25);
+            --btn-bg: #edf7f0;
+            --btn-text: #183622;
+            --btn-border: #c0ddca;
+            --btn-hover-bg: #d6edde;
+        }
+
+        /* 主题3：紫藤 */
+        body.theme-violet {
+            --bg-body: linear-gradient(135deg, #f0ebf8 0%, #f8f4fc 100%);
+            --primary: #7252a2;
+            --primary-light: #9474c0;
+            --primary-soft: #e2d6f0;
+            --success: #448c68;
+            --success-light: #65aa86;
+            --danger: #c46060;
+            --danger-light: #d87a7a;
+            --warning: #c9883c;
+            --bg-card: #ffffff;
+            --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #241e38;
+            --text-secondary: #423c56;
+            --text-muted: #5c5672;
+            --border-color: rgba(114, 82, 162, 0.25);
+            --btn-bg: #f2eef8;
+            --btn-text: #281e3e;
+            --btn-border: #d0c4e4;
+            --btn-hover-bg: #e2d8ee;
+        }
+
+        /* 主题4：蜜橘 */
+        body.theme-sunset {
+            --bg-body: linear-gradient(135deg, #fceee7 0%, #fef8f4 100%);
+            --primary: #ce7646;
+            --primary-light: #e69668;
+            --primary-soft: #fae0d0;
+            --success: #448c68;
+            --success-light: #65aa86;
+            --danger: #c46060;
+            --danger-light: #d87a7a;
+            --warning: #c9883c;
+            --bg-card: #ffffff;
+            --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #322216;
+            --text-secondary: #523e30;
+            --text-muted: #705a4c;
+            --border-color: rgba(206, 118, 70, 0.25);
+            --btn-bg: #fcf2ec;
+            --btn-text: #362414;
+            --btn-border: #ecd2c0;
+            --btn-hover-bg: #f6e1d2;
+        }
+
+        /* 主题5：晴空 */
+        body.theme-sky {
+            --bg-body: linear-gradient(135deg, #ebf4fb 0%, #f5fafd 100%);
+            --primary: #4e8ab4;
+            --primary-light: #72aad0;
+            --primary-soft: #d2e5f3;
+            --success: #448c68;
+            --success-light: #65aa86;
+            --danger: #c46060;
+            --danger-light: #d87a7a;
+            --warning: #c9883c;
+            --bg-card: #ffffff;
+            --bg-header: rgba(255, 255, 255, 0.92);
+            --text-main: #1a2e3e;
+            --text-secondary: #384c5e;
+            --text-muted: #506578;
+            --border-color: rgba(78, 138, 180, 0.25);
+            --btn-bg: #eef4fa;
+            --btn-text: #1a3044;
+            --btn-border: #c4d4e6;
+            --btn-hover-bg: #dae6f2;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', '微软雅黑', sans-serif;
+            background: var(--bg-body);
+            color: var(--text-main);
+            -webkit-tap-highlight-color: transparent;
+            -webkit-font-smoothing: antialiased;
+            transition: background 0.3s ease;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+        .app-shell {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100%;
+            max-width: 1200px;
+            background: var(--bg-card);
+            box-shadow: 0 0 0 1px rgba(0,0,0,0.04), 0 12px 40px -12px rgba(0,0,0,0.1);
+            transition: background 0.3s;
+            border-radius: var(--radius-xl);
+            overflow: hidden;
+        }
+        .app-header {
+            background: var(--bg-header);
+            backdrop-filter: blur(24px);
+            border-bottom: 1px solid var(--border-color);
+            padding: 0.8rem 1.8rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.8rem;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.02);
+            z-index: 10;
+            flex-shrink: 0;
+        }
+        .header-brand {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .header-brand h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            letter-spacing: -0.4px;
+            line-height: 1.2;
+        }
+        .header-subtitle {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            margin-top: 0.15rem;
+            display: block;
+            font-weight: 500;
+        }
+        .badge-group {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }
+        .badge {
+            padding: 0.3rem 1.1rem;
+            border-radius: 3rem;
+            font-size: 0.7rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            background: #f0f4fa;
+            color: #2c5770;
+            border: 1px solid #d0ddee;
+            transition: 0.2s;
+            letter-spacing: 0.2px;
+        }
+        .badge.green {
+            background: #e3f5ec;
+            color: #1a5e38;
+            border-color: #b7dec8;
+        }
+        .badge.blue {
+            background: var(--primary-soft);
+            color: #1d467e;
+            border-color: #c2d8f5;
+        }
+        .reset-btn {
+            background: #fff2e4;
+            color: #a05a28;
+            border: 1px solid #f0cfa6;
+            padding: 0.45rem 1.3rem;
+            border-radius: 2.5rem;
+            font-size: 0.7rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            white-space: nowrap;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+        }
+        .reset-btn:hover {
+            background: #ffe5ca;
+            box-shadow: 0 6px 12px rgba(0,0,0,0.08);
+            transform: translateY(-2px);
+            border-color: #e8bc86;
+        }
+        .theme-selector {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: 0.8rem;
+        }
+        .theme-dot {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: 2px solid rgba(0,0,0,0.1);
+            cursor: pointer;
+            transition: all 0.25s ease;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .theme-dot:hover {
+            transform: scale(1.2);
+            border-color: rgba(0,0,0,0.25);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+        }
+        .theme-dot.active {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 4px var(--primary-soft), 0 2px 10px rgba(0,0,0,0.15);
+            transform: scale(1.1);
+        }
+        .main-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.2rem 1.8rem 1.4rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+            scroll-behavior: smooth;
+        }
+        .card {
+            background: var(--bg-card);
+            border-radius: var(--radius-xl);
+            box-shadow: var(--card-shadow);
+            border: 1px solid var(--border-color);
+            padding: 1.3rem 1.6rem;
+            transition: box-shadow 0.3s ease, border-color 0.3s ease;
+        }
+        .card:hover {
+            box-shadow: 0 12px 28px -8px rgba(0,0,0,0.09), 0 4px 12px rgba(0,0,0,0.04);
+            border-color: rgba(0,0,0,0.08);
+        }
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-weight: 700;
+            font-size: 1rem;
+            color: var(--text-main);
+            margin-bottom: 1.2rem;
+            border-left: 6px solid var(--primary);
+            padding-left: 1.2rem;
+            letter-spacing: -0.2px;
+        }
+        .flex-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem; }
+        .flex-between { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem; }
+        .btn {
+            padding: 0.55rem 1.25rem;
+            border-radius: 2.8rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: var(--btn-bg);
+            color: var(--btn-text);
+            border: 1px solid var(--btn-border);
+            white-space: nowrap;
+            letter-spacing: 0.3px;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.04);
+            position: relative;
+            overflow: hidden;
+        }
+        .btn::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(255,255,255,0.15);
+            opacity: 0;
+            transition: opacity 0.25s;
+        }
+        .btn:hover::after {
+            opacity: 1;
+        }
+        .btn:hover {
+            background: var(--btn-hover-bg);
+            box-shadow: var(--btn-hover-shadow);
+            transform: translateY(-2px);
+            border-color: var(--primary-light);
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn.primary {
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: white;
+            border-color: transparent;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.12);
+        }
+        .btn.primary:hover {
+            background: linear-gradient(135deg, var(--primary-light), var(--primary));
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+            transform: translateY(-3px);
+        }
+        .btn.success {
+            background: linear-gradient(135deg, var(--success), var(--success-light));
+            color: white;
+            border-color: transparent;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.1);
+        }
+        .btn.success:hover {
+            background: linear-gradient(135deg, var(--success-light), var(--success));
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+            transform: translateY(-3px);
+        }
+        .btn.danger {
+            background: linear-gradient(135deg, var(--danger), var(--danger-light));
+            color: white;
+            border-color: transparent;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.1);
+        }
+        .btn.danger:hover {
+            background: linear-gradient(135deg, var(--danger-light), var(--danger));
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+            transform: translateY(-3px);
+        }
+        .btn.small {
+            padding: 0.35rem 1rem;
+            font-size: 0.7rem;
+            border-radius: 2rem;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+        }
+        .btn-mapping {
+            background: var(--primary-soft);
+            color: #1a4a6e;
+            border-color: #b4d2ec;
+            font-weight: 600;
+        }
+        .btn-mapping:hover {
+            background: #d0e4f3;
+            border-color: var(--primary);
+            color: #0e3a56;
+        }
+        input, textarea, select {
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 0.55rem 1.1rem;
+            font-size: 16px;
+            background: white;
+            color: var(--text-main);
+            transition: var(--transition);
+            outline: none;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+            font-family: inherit;
+        }
+        input:focus, textarea:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 4px var(--primary-soft);
+        }
+        .badge-count {
+            background: #eef4fa;
+            border-radius: 3rem;
+            padding: 0.3rem 1.2rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #2a4a62;
+            border: 1px solid #d0ddee;
+        }
+        .status-bar {
+            background: rgba(255,255,255,0.85);
+            backdrop-filter: blur(12px);
+            border-top: 1px solid var(--border-color);
+            padding: 0.55rem 1.8rem;
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-shrink: 0;
+            letter-spacing: 0.2px;
+        }
+        .footer-note {
+            font-size: 0.65rem;
+            text-align: center;
+            padding: 0.5rem;
+            color: var(--text-muted);
+            background: rgba(255,255,255,0.6);
+            border-top: 1px solid var(--border-color);
+            flex-shrink: 0;
+            font-weight: 500;
+        }
+        .table-wrapper {
+            overflow-x: auto;
+            border-radius: var(--radius-lg);
+            border: 1px solid var(--border-color);
+            background: white;
+            margin-top: 0.8rem;
+            -webkit-overflow-scrolling: touch;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        }
+        .file-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.72rem;
+            table-layout: fixed;
+            min-width: 580px;
+        }
+        .file-table th {
+            background: #f7faff;
+            padding: 12px 10px;
+            font-weight: 650;
+            color: #1d3c54;
+            border-bottom: 2px solid #dde5f0;
+            text-align: center;
+            position: relative;
+            user-select: none;
+            letter-spacing: 0.3px;
+        }
+        .file-table th .resize-handle {
+            position: absolute;
+            right: 0;
+            top: 0;
+            width: 8px;
+            height: 100%;
+            background: transparent;
+            cursor: col-resize;
+            z-index: 10;
+            touch-action: none;
+        }
+        .file-table th:hover .resize-handle {
+            background: rgba(44,110,143,0.2);
+            border-right: 2px solid var(--primary);
+        }
+        .file-table td {
+            padding: 10px 10px;
+            border-bottom: 1px solid #eef3f9;
+            vertical-align: middle;
+            word-break: break-word;
+        }
+        .file-table tbody tr:nth-child(even) { background-color: #fafcff; }
+        .file-table tbody tr:hover { background-color: #f1f6ff; }
+        .editable-name {
+            background: #fffaf0;
+            padding: 0.35rem 1rem;
+            border-radius: 2rem;
+            cursor: pointer;
+            display: inline-block;
+            font-weight: 550;
+            color: #4a3a1a;
+            border: 1px solid #f0dbb0;
+            transition: all 0.2s ease;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        .editable-name:hover {
+            background: #fff6e0;
+            border-color: #e8c882;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.08);
+            transform: translateY(-1px);
+        }
+        .modal-mask {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 20, 30, 0.6);
+            backdrop-filter: blur(6px);
+            z-index: 1000;
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .modal-mask.active { visibility: visible; opacity: 1; }
+        .modal-container {
+            position: fixed;
+            background: #ffffff;
+            border-radius: var(--radius-xl);
+            box-shadow: 0 30px 60px rgba(0,0,0,0.25);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-width: 360px;
+            min-height: 320px;
+            z-index: 1001;
+            border: 1px solid rgba(0,0,0,0.06);
+        }
+        .modal-header {
+            padding: 1rem 1.5rem;
+            background: #f9fbfd;
+            border-bottom: 1px solid #e2eaf2;
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: move;
+            user-select: none;
+            color: var(--text-main);
+        }
+        .modal-body { flex: 1; overflow-y: auto; padding: 1.2rem; background: white; }
+        .resize-corner {
+            position: absolute;
+            bottom: 10px; right: 10px;
+            width: 30px; height: 30px;
+            cursor: nw-resize;
+            background: rgba(0,0,0,0.15);
+            border-radius: 8px;
+            z-index: 10;
+            transition: background 0.2s;
+        }
+        .resize-corner:hover { background: rgba(0,0,0,0.25); }
+        .preview-split { display: flex; flex-wrap: wrap; gap: 1rem; }
+        .preview-col {
+            flex: 1; min-width: 220px;
+            background: #fdfdfd;
+            border-radius: var(--radius-md);
+            border: 1px solid #e2edf7;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+        }
+        .preview-col h4 {
+            background: linear-gradient(90deg, #f0f4fa, #ffffff);
+            padding: 0.7rem 1.2rem; margin: 0;
+            font-size: 0.72rem; font-weight: 650;
+            border-bottom: 1px solid #dce5ef;
+            color: var(--text-main);
+        }
+        .preview-list { flex: 1; overflow-y: auto; font-size: 0.7rem; list-style: none; padding: 0; max-height: 45vh; }
+        .preview-list li { padding: 0.6rem 1.2rem; border-bottom: 1px solid #f0f4fa; font-family: 'Fira Code', monospace; word-break: break-all; transition: background 0.15s; }
+        .preview-list li:hover { background: #f8faff; }
+        .preset-item {
+            background: white;
+            border: 1px solid #e8edf4;
+            border-radius: var(--radius-md);
+            padding: 1rem; margin-bottom: 0.8rem;
+            transition: all 0.25s ease;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+        }
+        .preset-item:hover {
+            box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+            border-color: #c8d4e2;
+            transform: translateY(-2px);
+        }
+        .preset-item-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        .checkbox-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.72rem;
+            cursor: pointer;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        @media (max-width: 700px) {
+            .main-content { padding: 0.9rem; }
+            .card { padding: 1rem; }
+            .app-header { padding: 0.6rem 1rem; }
+            .preview-split { flex-direction: column; }
+            .file-table th .resize-handle { width: 14px; background: rgba(44,110,143,0.1); }
+        }
+        .btn:disabled { opacity: 0.45; pointer-events: none; transform: none; filter: grayscale(0.2); }
+        .storage-status { font-size: 0.65rem; color: var(--text-muted); margin-left: 0.6rem; font-weight: 500; }
+    </style>
+</head>
+<body class="theme-ocean">
+<div class="app-shell">
+    <header class="app-header">
+        <div class="header-brand">
+            <h1>🎯 文件批量重命名专家</h1>
+            <span class="header-subtitle">智能前缀 · 正则替换 · JS脚本 · 预设库 · 映射模板 (XLSX/CSV)</span>
+        </div>
+        <div class="badge-group">
+            <button id="globalResetBtn" class="reset-btn">🔄 初始化所有设置</button>
+            <span class="badge green">🔒 本地处理 + IndexedDB 缓存</span>
+            <span class="badge blue">v4.3.1 · 专业持久化</span>
+            <span id="storageStatus" class="storage-status"></span>
+            <div class="theme-selector">
+                <span style="font-size:0.65rem; color:#4a5c6e;">主题:</span>
+                <div class="theme-dot active" data-theme="ocean" style="background:#3878a2;" title="珊瑚海"></div>
+                <div class="theme-dot" data-theme="emerald" style="background:#3b8a5c;" title="薄荷冰"></div>
+                <div class="theme-dot" data-theme="violet" style="background:#7252a2;" title="紫藤"></div>
+                <div class="theme-dot" data-theme="sunset" style="background:#ce7646;" title="蜜橘"></div>
+                <div class="theme-dot" data-theme="sky" style="background:#4e8ab4;" title="晴空"></div>
+            </div>
+        </div>
+    </header>
+    <div class="main-content">
+        <div class="card">
+            <div class="card-header">📂 1. 源文件来源</div>
+            <div class="flex-row">
+                <button id="selectSourceBtn" class="btn primary">📎 选择文件夹 / 多文件</button>
+                <button id="clearFilesBtn" class="btn small" style="background:#ffe0d9; color:#b45a3b; border-color:#f5c6b8;">🗑️ 清空所有文件</button>
+                <span id="srcFileCount" class="badge-count">未选择任何文件</span>
+                <span style="font-size:0.7rem; color:#537a9a;">支持深层目录</span>
+                <div style="margin-left:auto; display: flex; gap: 12px;">
+                    <label class="checkbox-label" title="导出ZIP包时若文件名重复则覆盖">
+                        <input type="checkbox" id="overwriteCheckbox"> 覆盖同名(ZIP内)
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="preserveStructureCheckbox"> 📁 保留文件夹结构
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">⚙️ 2. 重命名引擎</div>
+            <div id="renameModeGroup" class="flex-row" style="gap:1.1rem;">
+                <label><input type="radio" name="renameMode" value="prefix" checked> 前缀添加</label>
+                <label><input type="radio" name="renameMode" value="suffix"> 后缀添加</label>
+                <label><input type="radio" name="renameMode" value="replace"> 字符串替换</label>
+                <label><input type="radio" name="renameMode" value="regex"> 正则替换</label>
+                <label><input type="radio" name="renameMode" value="manual"> ✍️ 手动映射</label>
+                <label><input type="radio" name="renameMode" value="js"> 🧠 JS脚本模式</label>
+            </div>
+            <div id="paramArea" class="param-panel" style="margin-top:0.7rem;"></div>
+        </div>
+        <div class="card">
+            <div class="card-header">📋 3. 文件名映射表 <span style="font-size:0.7rem; font-weight:400; color:#5a7184;">(双击新文件名单元格可编辑 | 拖拽表头竖线调节列宽)</span></div>
+            <div style="font-size:0.7rem; margin-bottom: 0.5rem; color:#6082a0;">💡 导入映射支持 XLSX / CSV / 标准模板（含"原始主体""新文件名主体"列）自动匹配 | 列宽拖拽后自动保存</div>
+            <div class="flex-between" style="margin-bottom:0.5rem;">
+                <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                    <button id="applyRuleBtn" class="btn primary">✨ 应用当前规则到全部</button>
+                    <button id="importMappingBtn" class="btn">📄 导入映射文件</button>
+                    <button id="pasteMappingBtn" class="btn">📋 粘贴映射文本</button>
+                    <button id="exportMappingTemplateBtn" class="btn btn-mapping">📎 导出映射</button>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button id="previewRenameBtn" class="btn">🔍 预览重命名</button>
+                    <button id="startRenameBtn" class="btn" style="background:#1e7a5a; color:white;">💾 导出ZIP包(已重命名)</button>
+                </div>
+            </div>
+            <div class="table-wrapper">
+                <table class="file-table" id="fileTable">
+                    <colgroup id="tableColGroup">
+                        <col style="width:25%"><col style="width:25%"><col style="width:25%"><col style="width:25%">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th data-col-index="0">📄 原始完整名称<div class="resize-handle"></div></th>
+                            <th data-col-index="1">📝 原始主体<div class="resize-handle"></div></th>
+                            <th data-col-index="2">🔧 扩展名<div class="resize-handle"></div></th>
+                            <th data-col-index="3">✨ 新文件名主体<div class="resize-handle"></div></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="status-bar" id="renameStatus">✅ 就绪 · IndexedDB 持久缓存已激活 | 支持XLSX/CSV映射模板 | 表头可拖拽调节列宽</div>
+    <div class="footer-note">🔒 纯本地处理 · 预设库可导出/导入/编辑 · 列宽调节实时保存 · 刷新页面自动恢复上次状态</div>
+</div>
+
+<div id="globalModal" class="modal-mask">
+    <div class="modal-container" id="draggableModal">
+        <div class="modal-header">
+            <span id="modalTitle">预览</span>
+            <button id="closeGlobalModalBtn" style="background:none; font-size:1.8rem; border:none; cursor:pointer;">&times;</button>
+        </div>
+        <div class="modal-body" id="globalModalBody"></div>
+        <div class="resize-corner" id="resizeHandle"></div>
+    </div>
+</div>
+<script>
+    (function() {
+        // ==================== 版本与更新说明 ====================
+        const APP_VERSION = '4.3.1';
+        // 更新记录：
+        // v4.3.1 - 新增脚本安全沙箱扫描，增强 HTML 属性转义，优化路径清理，同步主题圆点颜色，清理 CSS 冗余
+
+        // ==================== IndexedDB 配置 ====================
+        const DB_NAME = 'FileRenameAppDB';
+        const DB_VERSION = 1;
+        const STORE_SETTINGS = 'settings';
+        const STORE_PRESETS = 'presets';
+        const STORE_FILES = 'files_cache';
+
+        let db = null;
+
+        async function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (event) => {
+                    const database = event.target.result;
+                    if (!database.objectStoreNames.contains(STORE_SETTINGS)) {
+                        database.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
+                    }
+                    if (!database.objectStoreNames.contains(STORE_PRESETS)) {
+                        database.createObjectStore(STORE_PRESETS, { keyPath: 'key' });
+                    }
+                    if (!database.objectStoreNames.contains(STORE_FILES)) {
+                        const fileStore = database.createObjectStore(STORE_FILES, { keyPath: 'id', autoIncrement: true });
+                        fileStore.createIndex('relativePath', 'relativePath', { unique: false });
+                    }
+                };
+                request.onsuccess = (event) => { db = event.target.result; resolve(db); };
+                request.onerror = (event) => { reject(event.target.error); };
+            });
+        }
+
+        async function dbPut(storeName, data) {
+            if (!db) await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const request = store.put(data);
+                request.onsuccess = () => resolve();
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+        async function dbGet(storeName, key) {
+            if (!db) await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                const request = store.get(key);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+        async function dbDelete(storeName, key) {
+            if (!db) await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const request = store.delete(key);
+                request.onsuccess = () => resolve();
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+        async function dbClearStore(storeName) {
+            if (!db) await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                const store = tx.objectStore(storeName);
+                const request = store.clear();
+                request.onsuccess = () => resolve();
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+        async function dbGetAll(storeName) {
+            if (!db) await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const store = tx.objectStore(storeName);
+                const request = store.getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        // ==================== 持久存储请求 ====================
+        async function requestPersistentStorage() {
+            if (navigator.storage && navigator.storage.persist) {
+                const isPersisted = await navigator.storage.persisted();
+                if (!isPersisted) {
+                    const granted = await navigator.storage.persist();
+                    updateStorageStatus(granted);
+                } else {
+                    updateStorageStatus(true);
+                }
+            } else {
+                document.getElementById('storageStatus').textContent = '⚠️ 浏览器不支持持久存储';
+            }
+        }
+        function updateStorageStatus(isPersisted) {
+            const el = document.getElementById('storageStatus');
+            if (isPersisted) {
+                el.textContent = '💾 持久存储已激活';
+                el.style.color = '#1e7a5a';
+            } else {
+                el.textContent = '⚠️ 持久存储未授权 (数据可能被清理)';
+                el.style.color = '#b23b3b';
+            }
+        }
+
+        // ==================== 默认 JS 预设库 ====================
+        const defaultJsPresets = [
+            {
+                "name": "移除所有空格",
+                "description": "将文件名中的所有空格替换为空",
+                "content": "return name.replace(/\\s+/g, '');"
+            },
+            {
+                "name": "空格转下划线",
+                "description": "将所有空格替换为下划线",
+                "content": "return name.replace(/\\s+/g, '_');"
+            },
+            {
+                "name": "全部小写",
+                "description": "将文件名转换为小写",
+                "content": "return name.toLowerCase();"
+            },
+            {
+                "name": "全部大写",
+                "description": "将文件名转换为大写",
+                "content": "return name.toUpperCase();"
+            },
+            {
+                "name": "首字母大写(单词)",
+                "description": "每个单词首字母大写",
+                "content": "return name.replace(/\\b\\w/g, char => char.toUpperCase());"
+            },
+            {
+                "name": "去除首尾空格",
+                "description": "移除文件名前后的空格",
+                "content": "return name.trim();"
+            },
+            {
+                "name": "替换中文字符为拼音首字母(示例)",
+                "description": "简单示例：将常见中文字替换为拼音首字母，请按需修改",
+                "content": "const map = {'你':'ni','好':'hao','世':'shi','界':'jie'}; return name.split('').map(c => map[c] || c).join('');"
+            },
+            {
+                "name": "添加序号前缀(从1开始)",
+                "description": "使用全局计数器添加3位序号前缀",
+                "content": "if (typeof window.__renameCounter === 'undefined') window.__renameCounter = 1;\nconst num = String(window.__renameCounter++).padStart(3, '0');\nreturn num + '_' + name;"
+            },
+            {
+                "name": "删除所有数字",
+                "description": "移除文件名中的数字字符",
+                "content": "return name.replace(/\\d+/g, '');"
+            },
+            {
+                "name": "删除所有非字母数字字符",
+                "description": "仅保留字母和数字，其他字符移除",
+                "content": "return name.replace(/[^a-zA-Z0-9]/g, '');"
+            },
+            {
+                "name": "括号+数字+分隔符 → 第X章 标题",
+                "description": "将 (数字+分隔符) 或 (中文数字+分隔符) 转换为「第N章 标题」格式。",
+                "content": "function chineseToNumber(chn) {\n    const numMap = {'零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};\n    const unitMap = {'十':10,'百':100,'千':1000};\n    if (!chn) return 0;\n    if (numMap[chn] !== undefined) return numMap[chn];\n    let result = 0, temp = 0;\n    for (let i = 0; i < chn.length; i++) {\n        const ch = chn[i];\n        const num = numMap[ch];\n        const unit = unitMap[ch];\n        if (num !== undefined) temp = num;\n        else if (unit !== undefined) {\n            if (temp === 0 && unit === 10) temp = 1;\n            result += temp * unit;\n            temp = 0;\n        }\n    }\n    result += temp;\n    return result;\n}\nfunction convertChapter(name) {\n    const match = name.match(/^(.*?)[（(](?:(\\d+)|([零一二三四五六七八九十百千]+))([ .:：,，、])(.+?)[）)]/);\n    if (!match) return name;\n    let num, title;\n    if (match[2] !== undefined) { num = parseInt(match[2], 10); title = match[5]; }\n    else { num = chineseToNumber(match[3]); title = match[5]; }\n    if (isNaN(num) || (num === 0 && match[2] !== '0' && match[3] !== '零')) return name;\n    return `第${num}章 ${title}`;\n}\nreturn convertChapter(name);"
+            },
+            {
+                "name": "括号+数字+分隔符 →001格式",
+                "description": "从 (数字) 或 (中文数字) 中提取数字并填充为3位序号",
+                "content": "function chineseToNumber(chn) {\n    const numMap = {'零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};\n    const unitMap = {'十':10,'百':100,'千':1000};\n    if (!chn) return 0;\n    if (numMap[chn] !== undefined) return numMap[chn];\n    let result = 0, temp = 0;\n    for (let i = 0; i < chn.length; i++) {\n        const ch = chn[i];\n        const num = numMap[ch];\n        const unit = unitMap[ch];\n        if (num !== undefined) temp = num;\n        else if (unit !== undefined) {\n            if (temp === 0 && unit === 10) temp = 1;\n            result += temp * unit;\n            temp = 0;\n        }\n    }\n    result += temp;\n    return result;\n}\nfunction extractNumber(name) {\n    const match = name.match(/^(.*?)[（(](?:(\\d+)|([零一二三四五六七八九十百千]+))([.:：,，、])(.+?)[）)]/);\n    if (!match) return name;\n    let num;\n    if (match[2] !== undefined) num = parseInt(match[2], 10);\n    else num = chineseToNumber(match[3]);\n    if (isNaN(num)) return name;\n    return num.toString().padStart(3, '0');\n}\nreturn extractNumber(name);"
+            }
+        ];
+
+        // ==================== 默认 正则 预设库 ====================
+        const defaultRegexPresets = [
+            {
+                "name": "移除所有空格",
+                "description": "匹配所有空格并移除",
+                "regex": "\\s+",
+                "replacement": ""
+            },
+            {
+                "name": "空格转下划线",
+                "description": "将空格替换为下划线",
+                "regex": "\\s+",
+                "replacement": "_"
+            },
+            {
+                "name": "删除括号及内容",
+                "description": "删除中英文括号及其内部内容",
+                "regex": "[（(].*?[）)]",
+                "replacement": ""
+            },
+            {
+                "name": "提取纯中文",
+                "description": "删除所有非中文字符，仅保留中文",
+                "regex": "[^\u4e00-\u9fa5]",
+                "replacement": ""
+            },
+            {
+                "name": "删除文件序号前缀",
+                "description": "删除开头的数字序号加分隔符（如 01_、001-）",
+                "regex": "^\\d+[._\\-]",
+                "replacement": ""
+            },
+            {
+                "name": "删除首尾空格",
+                "description": "删除文件名前后的空白字符",
+                "regex": "^\\s+|\\s+$",
+                "replacement": ""
+            }
+        ];
+
+        // ==================== 应用状态管理 ====================
+        const State = {
+            jsPresets: [],
+            regexPresets: [],
+            sourceFiles: [],
+            renameMapping: [],
+            currentMode: 'prefix',
+            prefixVal: '',
+            suffixVal: '',
+            replaceOld: '',
+            replaceNew: '',
+            regexPattern: '',
+            regexRepl: '',
+            jsScriptContent: 'return name.replace(/\\s+/g, \'_\').toLowerCase();',
+            overwrite: false,
+            preserveStructure: false,
+            columnWidths: [25, 25, 25, 25],
+            theme: 'ocean'
+        };
+
+        // ==================== 状态持久化 ====================
+        async function saveFullStateToDB() {
+            try {
+                await dbPut(STORE_SETTINGS, {
+                    key: 'ui_state',
+                    mode: State.currentMode,
+                    prefixVal: State.prefixVal,
+                    suffixVal: State.suffixVal,
+                    replaceOld: State.replaceOld,
+                    replaceNew: State.replaceNew,
+                    regexPattern: State.regexPattern,
+                    regexRepl: State.regexRepl,
+                    jsScriptContent: State.jsScriptContent,
+                    overwrite: State.overwrite,
+                    preserveStructure: State.preserveStructure,
+                    columnWidths: State.columnWidths,
+                    theme: State.theme,
+                });
+                await dbPut(STORE_PRESETS, { key: 'js', value: State.jsPresets });
+                await dbPut(STORE_PRESETS, { key: 'regex', value: State.regexPresets });
+            } catch (e) { console.warn('状态保存失败', e); }
+        }
+
+        async function loadStateFromDB() {
+            try {
+                const ui = await dbGet(STORE_SETTINGS, 'ui_state');
+                if (ui) {
+                    State.currentMode = ui.mode || 'prefix';
+                    State.prefixVal = ui.prefixVal || '';
+                    State.suffixVal = ui.suffixVal || '';
+                    State.replaceOld = ui.replaceOld || '';
+                    State.replaceNew = ui.replaceNew || '';
+                    State.regexPattern = ui.regexPattern || '';
+                    State.regexRepl = ui.regexRepl || '';
+                    State.jsScriptContent = ui.jsScriptContent || State.jsScriptContent;
+                    State.overwrite = !!ui.overwrite;
+                    State.preserveStructure = !!ui.preserveStructure;
+                    State.columnWidths = ui.columnWidths || [25,25,25,25];
+                    State.theme = ui.theme || 'ocean';
+                }
+                const jsData = await dbGet(STORE_PRESETS, 'js');
+                if (jsData && Array.isArray(jsData.value)) {
+                    const userJsPresets = jsData.value;
+                    const defaultJs = JSON.parse(JSON.stringify(defaultJsPresets));
+                    const userJsNames = new Set(userJsPresets.map(function(p) { return p.name; }));
+                    for (let i = 0; i < defaultJs.length; i++) {
+                        if (!userJsNames.has(defaultJs[i].name)) {
+                            userJsPresets.push(defaultJs[i]);
+                        }
+                    }
+                    State.jsPresets = userJsPresets;
+                } else {
+                    State.jsPresets = JSON.parse(JSON.stringify(defaultJsPresets));
+                }
+                const regexData = await dbGet(STORE_PRESETS, 'regex');
+                if (regexData && Array.isArray(regexData.value)) {
+                    const userRegexPresets = regexData.value;
+                    const defaultRegex = JSON.parse(JSON.stringify(defaultRegexPresets));
+                    const userRegexNames = new Set(userRegexPresets.map(function(p) { return p.name; }));
+                    for (let i = 0; i < defaultRegex.length; i++) {
+                        if (!userRegexNames.has(defaultRegex[i].name)) {
+                            userRegexPresets.push(defaultRegex[i]);
+                        }
+                    }
+                    State.regexPresets = userRegexPresets;
+                } else {
+                    State.regexPresets = JSON.parse(JSON.stringify(defaultRegexPresets));
+                }
+
+                const cachedFiles = await dbGetAll(STORE_FILES);
+                if (cachedFiles && cachedFiles.length > 0) {
+                    const files = [];
+                    const mapping = [];
+                    for (let i = 0; i < cachedFiles.length; i++) {
+                        const entry = cachedFiles[i];
+                        const fileObj = new File([entry.data], entry.name, { lastModified: entry.lastModified });
+                        files.push({ name: entry.name, file: fileObj, relativePath: entry.relativePath });
+                        mapping.push({
+                            originalBase: entry.originalBase,
+                            newBase: entry.newBase,
+                            ext: entry.ext,
+                            fullName: entry.fullName,
+                            fileObj: fileObj,
+                            relativePath: entry.relativePath,
+                            dirPath: entry.dirPath
+                        });
+                    }
+                    State.sourceFiles = files;
+                    State.renameMapping = mapping;
+                }
+            } catch (e) {
+                console.warn('状态加载失败，使用默认值', e);
+                State.jsPresets = JSON.parse(JSON.stringify(defaultJsPresets));
+                State.regexPresets = JSON.parse(JSON.stringify(defaultRegexPresets));
+            }
+        }
+
+        // ==================== 工具函数 ====================
+        function escapeHtml(str, forAttribute) {
+            if (typeof str !== 'string') { str = String(str); }
+            let result = str.replace(/[&<>]/g, function(m) {
+                if (m === '&') return '&amp;';
+                if (m === '<') return '&lt;';
+                if (m === '>') return '&gt;';
+                return m;
+            });
+            if (forAttribute) {
+                result = result.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            }
+            return result;
+        }
+
+        function isValidFilename(name) {
+            if (!name || typeof name !== 'string') return false;
+            const trimmed = name.trim();
+            if (!trimmed) return false;
+            if (/[\\/*?:"<>|\x00-\x1f]/.test(trimmed)) return false;
+            if (trimmed.endsWith('.') || trimmed.endsWith(' ')) return false;
+            return true;
+        }
+
+        function safePathComponent(comp) {
+            if (!comp) return '';
+            let cleaned = comp.replace(/\.\./g, '').replace(/[\\/]/g, '');
+            cleaned = cleaned.replace(/^\/+/, '').trim();
+            return cleaned;
+        }
+
+        function getReplaceFunctionOrString(replacementStr) {
+            if (typeof replacementStr === 'string' && /^\s*match\s*=>/.test(replacementStr)) {
+                try {
+                    return new Function('match', 'return (' + replacementStr + ')(match)');
+                } catch(e) {
+                    return replacementStr;
+                }
+            }
+            return replacementStr;
+        }
+
+        function sanitizeScriptContent(scriptContent) {
+            if (typeof scriptContent !== 'string') {
+                throw new Error('脚本内容必须是字符串');
+            }
+            const dangerousPatterns = [
+                { pattern: /\bdocument\b/, name: 'document' },
+                { pattern: /\bwindow\b/, name: 'window' },
+                { pattern: /\blocalStorage\b/, name: 'localStorage' },
+                { pattern: /\bsessionStorage\b/, name: 'sessionStorage' },
+                { pattern: /\bfetch\b/, name: 'fetch' },
+                { pattern: /\bXMLHttpRequest\b/, name: 'XMLHttpRequest' },
+                { pattern: /\beval\b/, name: 'eval' },
+                { pattern: /\bFunction\b/, name: 'Function' },
+                { pattern: /\bimportScripts\b/, name: 'importScripts' },
+                { pattern: /\bWebSocket\b/, name: 'WebSocket' },
+                { pattern: /\blocation\b/, name: 'location' },
+                { pattern: /\bcookie\b/, name: 'cookie' },
+                { pattern: /\bindexedDB\b/, name: 'indexedDB' }
+            ];
+            for (let i = 0; i < dangerousPatterns.length; i++) {
+                const item = dangerousPatterns[i];
+                if (item.pattern.test(scriptContent)) {
+                    throw new Error('脚本包含不安全的全局访问: ' + item.name + '。请移除相关代码后重试。');
+                }
+            }
+            return scriptContent;
+        }
+
+        // ==================== DOM 元素引用 ====================
+        const tableBody = document.getElementById('tableBody');
+        const paramArea = document.getElementById('paramArea');
+        const srcFileCountSpan = document.getElementById('srcFileCount');
+        const renameStatusSpan = document.getElementById('renameStatus');
+        const globalModal = document.getElementById('globalModal');
+        const modalContainer = document.getElementById('draggableModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalBody = document.getElementById('globalModalBody');
+        let currentModalType = null;
+        // ==================== 表格渲染 ====================
+        function renderTable() {
+            tableBody.innerHTML = '';
+            if (!State.renameMapping.length) {
+                const row = tableBody.insertRow();
+                const cell = row.insertCell(0);
+                cell.colSpan = 4;
+                cell.textContent = '📭 暂无文件，请先选择源文件';
+                cell.style.textAlign = 'center';
+                cell.style.padding = '1.5rem';
+                return;
+            }
+            for (let i = 0; i < State.renameMapping.length; i++) {
+                const item = State.renameMapping[i];
+                const row = tableBody.insertRow();
+                row.insertCell(0).textContent = item.fullName;
+                row.insertCell(1).textContent = item.originalBase;
+                row.insertCell(2).textContent = item.ext;
+                const newBaseCell = row.insertCell(3);
+                const span = document.createElement('span');
+                span.className = 'editable-name';
+                span.textContent = item.newBase;
+                span.title = '双击编辑新文件名主体';
+                span.addEventListener('dblclick', (function(index) {
+                    return function() {
+                        editNewBase(index);
+                    };
+                })(i));
+                newBaseCell.appendChild(span);
+            }
+        }
+
+        function editNewBase(index) {
+            const currentValue = State.renameMapping[index].newBase;
+            const newValue = prompt('编辑新文件名主体（不含扩展名）', currentValue);
+            if (newValue === null) return;
+            if (newValue === '') {
+                alert('文件名主体不能为空');
+                return;
+            }
+            const trimmedValue = newValue.trim();
+            if (!isValidFilename(trimmedValue)) {
+                alert('输入的文件名包含非法字符或不符合命名规则，请重试。');
+                return;
+            }
+            State.renameMapping[index].newBase = trimmedValue;
+            renderTable();
+            renameStatusSpan.textContent = '✅ 已手动更新文件名主体';
+            saveFullStateToDB();
+        }
+
+        function updateSrcFileCount() {
+            const count = State.renameMapping.length;
+            if (count === 0) {
+                srcFileCountSpan.textContent = '未选择任何文件';
+            } else {
+                srcFileCountSpan.textContent = count + ' 个文件';
+            }
+            if (count > 500) {
+                renameStatusSpan.textContent = '⚠️ 当前文件数量 ' + count + '，操作可能较慢，建议分批处理';
+            }
+        }
+
+        // ==================== 参数区域更新 ====================
+        function updateParamArea() {
+            const selectedRadio = document.querySelector('input[name="renameMode"]:checked');
+            const mode = selectedRadio ? selectedRadio.value : 'prefix';
+            State.currentMode = mode;
+            let html = '';
+            if (mode === 'prefix') {
+                html = '<label>➕ 前缀: <input id="prefixInput" type="text" value="' + escapeHtml(State.prefixVal, true) + '" placeholder="输入前缀文本"></label>';
+            } else if (mode === 'suffix') {
+                html = '<label>🔚 后缀: <input id="suffixInput" type="text" value="' + escapeHtml(State.suffixVal, true) + '" placeholder="输入后缀文本"></label>';
+            } else if (mode === 'replace') {
+                html = '<label>🔍 查找: <input id="replaceOld" type="text" value="' + escapeHtml(State.replaceOld, true) + '" placeholder="要查找的字符串"></label>';
+                html += '<label>🔄 替换: <input id="replaceNew" type="text" value="' + escapeHtml(State.replaceNew, true) + '" placeholder="替换为"></label>';
+            } else if (mode === 'regex') {
+                html = '<div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">';
+                html += '<label>📐 正则表达式: <input id="regexPattern" type="text" value="' + escapeHtml(State.regexPattern, true) + '" placeholder="例如 \\d+ 或 /pattern/flags"></label>';
+                html += '<label>➡️ 替换文本: <input id="regexRepl" type="text" value="' + escapeHtml(State.regexRepl, true) + '" placeholder="替换内容或函数字符串"></label>';
+                html += '</div>';
+                html += '<div style="font-size:0.65rem; color:#6082a0; margin-top:4px;">💡 支持函数字符串: match => ({ \'一\':\'1\' }[match]||match)</div>';
+                html += '<div style="margin-top:8px;"><button id="regexPresetManagerBtn" class="btn small">📚 管理正则预设库</button></div>';
+            } else if (mode === 'manual') {
+                html = '<div>✏️ 手动模式 · 双击表格中"新文件名主体"列直接编辑 (批量规则已禁用)</div>';
+            } else if (mode === 'js') {
+                html = '<textarea id="jsScriptArea" rows="5" style="width:100%; border-radius:1rem; font-family: monospace;">' + escapeHtml(State.jsScriptContent) + '</textarea>';
+                html += '<div class="flex-row" style="margin-top:8px;">';
+                html += '<button id="testJsBtn" class="btn small">🧪 测试</button>';
+                html += '<button id="loadJsFileBtn" class="btn small">📂 加载.js</button>';
+                html += '<button id="saveJsFileBtn" class="btn small">💾 保存脚本</button>';
+                html += '<button id="jsPresetManagerBtn" class="btn primary small">📚 管理脚本预设库</button>';
+                html += '<span style="font-size:0.65rem; color:#b06030;">⚠️ 仅运行可信脚本</span>';
+                html += '</div>';
+            }
+            paramArea.innerHTML = html;
+            bindParamInputs();
+            updateApplyButtonState();
+            saveFullStateToDB();
+        }
+
+        function bindParamInputs() {
+            if (State.currentMode === 'prefix') {
+                const prefixInput = document.getElementById('prefixInput');
+                if (prefixInput) {
+                    prefixInput.addEventListener('input', function(e) {
+                        State.prefixVal = e.target.value;
+                        saveFullStateToDB();
+                    });
+                }
+            } else if (State.currentMode === 'suffix') {
+                const suffixInput = document.getElementById('suffixInput');
+                if (suffixInput) {
+                    suffixInput.addEventListener('input', function(e) {
+                        State.suffixVal = e.target.value;
+                        saveFullStateToDB();
+                    });
+                }
+            } else if (State.currentMode === 'replace') {
+                const replaceOld = document.getElementById('replaceOld');
+                const replaceNew = document.getElementById('replaceNew');
+                if (replaceOld) {
+                    replaceOld.addEventListener('input', function(e) {
+                        State.replaceOld = e.target.value;
+                        saveFullStateToDB();
+                    });
+                }
+                if (replaceNew) {
+                    replaceNew.addEventListener('input', function(e) {
+                        State.replaceNew = e.target.value;
+                        saveFullStateToDB();
+                    });
+                }
+            } else if (State.currentMode === 'regex') {
+                const regexPattern = document.getElementById('regexPattern');
+                const regexRepl = document.getElementById('regexRepl');
+                if (regexPattern) {
+                    regexPattern.addEventListener('input', function(e) {
+                        State.regexPattern = e.target.value;
+                        saveFullStateToDB();
+                    });
+                }
+                if (regexRepl) {
+                    regexRepl.addEventListener('input', function(e) {
+                        State.regexRepl = e.target.value;
+                        saveFullStateToDB();
+                    });
+                }
+                const regexPresetManagerBtn = document.getElementById('regexPresetManagerBtn');
+                if (regexPresetManagerBtn) {
+                    regexPresetManagerBtn.addEventListener('click', function() {
+                        openPresetManager('regex');
+                    });
+                }
+            } else if (State.currentMode === 'js') {
+                const jsScriptArea = document.getElementById('jsScriptArea');
+                if (jsScriptArea) {
+                    jsScriptArea.addEventListener('input', function(e) {
+                        State.jsScriptContent = e.target.value;
+                        saveFullStateToDB();
+                    });
+                }
+                const testJsBtn = document.getElementById('testJsBtn');
+                const loadJsFileBtn = document.getElementById('loadJsFileBtn');
+                const saveJsFileBtn = document.getElementById('saveJsFileBtn');
+                const jsPresetManagerBtn = document.getElementById('jsPresetManagerBtn');
+                if (testJsBtn) testJsBtn.addEventListener('click', testJsScript);
+                if (loadJsFileBtn) loadJsFileBtn.addEventListener('click', loadJsFile);
+                if (saveJsFileBtn) saveJsFileBtn.addEventListener('click', saveJsFile);
+                if (jsPresetManagerBtn) jsPresetManagerBtn.addEventListener('click', function() {
+                    openPresetManager('js');
+                });
+            }
+        }
+
+        function updateApplyButtonState() {
+            const applyBtn = document.getElementById('applyRuleBtn');
+            if (State.currentMode === 'manual') {
+                applyBtn.disabled = true;
+                applyBtn.title = '手动模式下不可批量应用规则';
+            } else {
+                applyBtn.disabled = false;
+                applyBtn.title = '';
+            }
+        }
+
+        // ==================== 规则应用 ====================
+        function applyRuleToAll() {
+            if (!State.renameMapping.length) {
+                alert('请先选择源文件，才能应用重命名规则。');
+                return;
+            }
+            if (State.currentMode === 'manual') {
+                alert('当前为手动映射模式，请直接双击表格单元格编辑文件名。');
+                return;
+            }
+            try {
+                let successCount = 0;
+                for (let i = 0; i < State.renameMapping.length; i++) {
+                    const item = State.renameMapping[i];
+                    const originalName = item.originalBase;
+                    let result = originalName;
+                    switch (State.currentMode) {
+                        case 'prefix':
+                            result = State.prefixVal + originalName;
+                            break;
+                        case 'suffix':
+                            result = originalName + State.suffixVal;
+                            break;
+                        case 'replace':
+                            result = originalName.split(State.replaceOld).join(State.replaceNew);
+                            break;
+                        case 'regex':
+                            const pattern = State.regexPattern;
+                            let regex;
+                            if (pattern.startsWith('/')) {
+                                const lastSlash = pattern.lastIndexOf('/');
+                                if (lastSlash > 0) {
+                                    const flags = pattern.substring(lastSlash + 1);
+                                    const body = pattern.substring(1, lastSlash);
+                                    try {
+                                        regex = new RegExp(body, flags.includes('g') ? flags : flags + 'g');
+                                    } catch (e) {
+                                        throw new Error('正则表达式错误: ' + e.message);
+                                    }
+                                } else {
+                                    throw new Error('正则表达式格式不正确，缺少结束 /');
+                                }
+                            } else {
+                                try {
+                                    regex = new RegExp(pattern, 'g');
+                                } catch (e) {
+                                    throw new Error('正则表达式错误: ' + e.message);
+                                }
+                            }
+                            const replacer = getReplaceFunctionOrString(State.regexRepl);
+                            result = originalName.replace(regex, replacer);
+                            break;
+                        case 'js':
+                            sanitizeScriptContent(State.jsScriptContent);
+                            const fn = new Function('name', State.jsScriptContent);
+                            result = fn(originalName);
+                            break;
+                        default:
+                            break;
+                    }
+                    if (typeof result !== 'string') {
+                        throw new Error('脚本返回值不是字符串，类型为 ' + typeof result);
+                    }
+                    if (!isValidFilename(result)) {
+                        throw new Error('生成的文件名 "' + result + '" 不合法，包含非法字符或为空。');
+                    }
+                    State.renameMapping[i].newBase = result;
+                    successCount++;
+                }
+                renderTable();
+                renameStatusSpan.textContent = '✅ 规则应用成功，已更新 ' + successCount + ' 个文件名 (' + State.currentMode + '模式)';
+                saveFullStateToDB();
+            } catch (err) {
+                alert('应用规则失败: ' + err.message);
+                renameStatusSpan.textContent = '❌ 应用失败: ' + err.message;
+            }
+        }
+
+        // ==================== JS脚本测试与文件操作 ====================
+        function testJsScript() {
+            if (!State.renameMapping.length) {
+                alert('请先选择至少一个文件，以便用第一个文件名进行测试。');
+                return;
+            }
+            try {
+                sanitizeScriptContent(State.jsScriptContent);
+                const fn = new Function('name', State.jsScriptContent);
+                const testName = State.renameMapping[0].originalBase;
+                const result = fn(testName);
+                alert('测试结果:\n原始主体: ' + testName + '\n新主体: ' + result);
+            } catch (e) {
+                alert('脚本执行错误: ' + e.message);
+            }
+        }
+
+        function loadJsFile() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.js';
+            input.onchange = async function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                try {
+                    const text = await file.text();
+                    State.jsScriptContent = text;
+                    const jsScriptArea = document.getElementById('jsScriptArea');
+                    if (jsScriptArea) {
+                        jsScriptArea.value = text;
+                    }
+                    saveFullStateToDB();
+                    renameStatusSpan.textContent = '📂 已加载脚本文件: ' + file.name;
+                } catch (err) {
+                    alert('读取文件失败: ' + err.message);
+                }
+            };
+            input.click();
+        }
+
+        function saveJsFile() {
+            if (typeof saveAs === 'undefined') {
+                alert('文件保存库未加载，请检查网络连接并刷新页面。');
+                return;
+            }
+            const blob = new Blob([State.jsScriptContent], {type: 'text/javascript'});
+            saveAs(blob, 'rename_script.js');
+            renameStatusSpan.textContent = '💾 脚本已保存为 rename_script.js';
+        }
+
+        // ==================== 文件选择与映射构建 ====================
+        async function handleFileSelection(files) {
+            const fileItems = [];
+            for (const file of files) {
+                fileItems.push({
+                    name: file.name,
+                    file: file,
+                    relativePath: file.webkitRelativePath || file.name
+                });
+            }
+            State.sourceFiles = fileItems;
+            buildMappingFromFiles();
+            await cacheFilesToDB(fileItems);
+            renameStatusSpan.textContent = '📂 已加载 ' + fileItems.length + ' 个文件';
+        }
+
+        async function cacheFilesToDB(fileItems) {
+            try {
+                await dbClearStore(STORE_FILES);
+                for (const item of fileItems) {
+                    const buffer = await item.file.arrayBuffer();
+                    const mappingEntry = State.renameMapping.find(function(m) {
+                        return m.fileObj === item.file;
+                    });
+                    const fileRecord = {
+                        name: item.name,
+                        relativePath: item.relativePath,
+                        data: buffer,
+                        lastModified: item.file.lastModified,
+                        originalBase: mappingEntry ? mappingEntry.originalBase : '',
+                        newBase: mappingEntry ? mappingEntry.newBase : '',
+                        ext: mappingEntry ? mappingEntry.ext : '',
+                        fullName: mappingEntry ? mappingEntry.fullName : '',
+                        dirPath: mappingEntry ? mappingEntry.dirPath : ''
+                    };
+                    await dbPut(STORE_FILES, fileRecord);
+                }
+                renameStatusSpan.textContent = '💾 已缓存 ' + fileItems.length + ' 个文件内容到本地数据库';
+            } catch (e) {
+                console.warn('文件缓存失败', e);
+                renameStatusSpan.textContent = '⚠️ 文件缓存失败，但可继续操作';
+            }
+        }
+
+        function buildMappingFromFiles() {
+            const mapping = [];
+            for (const item of State.sourceFiles) {
+                const fullName = item.name;
+                const dotIndex = fullName.lastIndexOf('.');
+                let baseName = fullName;
+                let extension = '';
+                if (dotIndex > 0) {
+                    baseName = fullName.substring(0, dotIndex);
+                    extension = fullName.substring(dotIndex);
+                }
+                let dirPath = '';
+                // 统一将反斜杠转为正斜杠，兼容 Windows 系统
+                const normalizedPath = item.relativePath.replace(/\\/g, '/');
+                const slashIndex = normalizedPath.lastIndexOf('/');
+                if (slashIndex > 0) {
+                    dirPath = normalizedPath.substring(0, slashIndex);
+                }
+                mapping.push({
+                    originalBase: baseName,
+                    newBase: baseName,
+                    ext: extension,
+                    fullName: fullName,
+                    fileObj: item.file,
+                    relativePath: normalizedPath,
+                    dirPath: dirPath
+                });
+            }
+            State.renameMapping = mapping;
+            renderTable();
+            updateSrcFileCount();
+            saveFullStateToDB();
+        }
+
+        function clearAllFiles() {
+            if (State.renameMapping.length === 0) return;
+            if (confirm('确定清空所有已选文件吗？此操作不可恢复。')) {
+                State.sourceFiles = [];
+                State.renameMapping = [];
+                renderTable();
+                updateSrcFileCount();
+                dbClearStore(STORE_FILES);
+                renameStatusSpan.textContent = '🗑️ 已清空所有文件';
+                saveFullStateToDB();
+            }
+        }
+
+        // ==================== 映射导入导出 ====================
+        async function importMappingFromFile(file) {
+            const fileName = file.name;
+            const ext = fileName.split('.').pop().toLowerCase();
+            if (ext === 'txt') {
+                const text = await file.text();
+                applyMappingFromText(text);
+                return;
+            }
+            // 检查XLSX库是否可用
+            if (typeof XLSX === 'undefined') {
+                alert('XLSX/CSV处理库未加载，请检查网络连接并刷新页面后重试。');
+                return;
+            }
+            // XLSX, XLS, CSV 都使用 XLSX 库处理
+            try {
+                const data = await file.arrayBuffer();
+                const workbook = XLSX.read(data, { type: 'array' });
+                if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+                    alert('文件中没有找到工作表');
+                    return;
+                }
+                const firstSheetName = workbook.SheetNames[0];
+                const firstSheet = workbook.Sheets[firstSheetName];
+                const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+                if (!rows || rows.length < 2) {
+                    alert('文件内容为空或只有表头');
+                    return;
+                }
+                const headers = rows[0].map(function(cell) { return String(cell).trim(); });
+                let oldColIndex = -1;
+                let newColIndex = -1;
+                for (let i = 0; i < headers.length; i++) {
+                    const headerLower = headers[i].toLowerCase();
+                    if (headerLower.includes('原始主体') || headerLower.includes('原文件名主体') || headerLower === '原始主体') {
+                        oldColIndex = i;
+                    }
+                    if (headerLower.includes('新文件名主体') || headerLower.includes('新主体')) {
+                        newColIndex = i;
+                    }
+                }
+                if (oldColIndex === -1 || newColIndex === -1) {
+                    alert('模板必须包含【原始主体】和【新文件名主体】两列，当前表头为: ' + headers.join(', '));
+                    return;
+                }
+                let updatedCount = 0;
+                for (let i = 1; i < rows.length; i++) {
+                    const oldValue = String(rows[i][oldColIndex] || '').trim();
+                    const newValue = String(rows[i][newColIndex] || '').trim();
+                    if (oldValue && newValue && isValidFilename(newValue)) {
+                        for (let j = 0; j < State.renameMapping.length; j++) {
+                            if (State.renameMapping[j].originalBase === oldValue) {
+                                State.renameMapping[j].newBase = newValue;
+                                updatedCount++;
+                            }
+                        }
+                    }
+                }
+                renderTable();
+                renameStatusSpan.textContent = '📥 映射更新了 ' + updatedCount + ' 条记录';
+                if (updatedCount === 0) {
+                    renameStatusSpan.textContent += ' (未匹配到任何文件，请检查映射表中的原始主体)';
+                }
+                saveFullStateToDB();
+            } catch (error) {
+                alert('解析映射文件失败: ' + error.message);
+            }
+        }
+
+        function applyMappingFromText(text) {
+            const lines = text.split(/\r?\n/);
+            let updatedCount = 0;
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line === '' || line.startsWith('#')) continue;
+                if (line.includes('=')) {
+                    const equalIndex = line.indexOf('=');
+                    const oldKey = line.substring(0, equalIndex).trim();
+                    const newValue = line.substring(equalIndex + 1).trim();
+                    if (oldKey && newValue && isValidFilename(newValue)) {
+                        for (let j = 0; j < State.renameMapping.length; j++) {
+                            if (State.renameMapping[j].originalBase === oldKey) {
+                                State.renameMapping[j].newBase = newValue;
+                                updatedCount++;
+                            }
+                        }
+                    }
+                }
+            }
+            renderTable();
+            renameStatusSpan.textContent = '📥 文本映射更新了 ' + updatedCount + ' 条记录';
+            if (updatedCount === 0) {
+                renameStatusSpan.textContent += ' (未匹配任何文件，请检查格式：原始主体=新主体)';
+            }
+            saveFullStateToDB();
+        }
+
+        function exportFullMapping(format) {
+            if (!State.renameMapping.length) {
+                alert('没有映射数据可导出，请先选择源文件。');
+                return;
+            }
+            // 准备全部数据行（无行数限制）
+            const dataRows = [];
+            for (let i = 0; i < State.renameMapping.length; i++) {
+                dataRows.push([State.renameMapping[i].originalBase, State.renameMapping[i].newBase]);
+            }
+
+            if (format === 'txt') {
+                // 导出 TXT 格式
+                let content = '# 文件重命名映射模板\n# 格式：原始主体=新主体\n';
+                for (let i = 0; i < dataRows.length; i++) {
+                    content += dataRows[i][0] + ' = ' + dataRows[i][1] + '\n';
+                }
+                const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+                saveAs(blob, 'rename_mapping_all.txt');
+                renameStatusSpan.textContent = '📤 已导出全部映射 (TXT格式，共 ' + dataRows.length + ' 条)';
+            } else if (format === 'csv') {
+                // 导出 CSV 格式（BOM 确保 Excel 正确识别中文）
+                let csvContent = '\uFEFF原始主体,新文件名主体\n';
+                for (let i = 0; i < dataRows.length; i++) {
+                    csvContent += '"' + dataRows[i][0].replace(/"/g, '""') + '","' + dataRows[i][1].replace(/"/g, '""') + '"\n';
+                }
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+                saveAs(blob, 'rename_mapping_all.csv');
+                renameStatusSpan.textContent = '📤 已导出全部映射 (CSV格式，共 ' + dataRows.length + ' 条)';
+            } else if (format === 'xlsx') {
+                // 导出 XLSX 格式（需要 XLSX 库）
+                if (typeof XLSX === 'undefined') {
+                    alert('XLSX 处理库未加载，请刷新页面后重试。');
+                    return;
+                }
+                try {
+                    const headerRow = ['原始主体', '新文件名主体'];
+                    const allRows = [headerRow].concat(dataRows);
+                    const worksheet = XLSX.utils.aoa_to_sheet(allRows);
+                    const workbook = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(workbook, worksheet, '映射表');
+                    XLSX.writeFile(workbook, 'rename_mapping_all.xlsx');
+                    renameStatusSpan.textContent = '📤 已导出全部映射 (XLSX格式，共 ' + dataRows.length + ' 条)';
+                } catch (error) {
+                    alert('导出 XLSX 失败: ' + error.message);
+                }
+            }
+        }
+        // ==================== 预设管理器 ====================
+        function openPresetManager(type) {
+            if (type === 'js') {
+                currentModalType = 'jsManager';
+            } else {
+                currentModalType = 'regexManager';
+            }
+            loadModalPosition(currentModalType);
+            renderPresetManager(type);
+            globalModal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function renderPresetManager(type) {
+            modalTitle.textContent = type === 'js' ? '📚 JS脚本预设库管理' : '📚 正则预设库管理';
+            modalBody.innerHTML = '';
+            const wrapper = document.createElement('div');
+            wrapper.style.display = 'flex';
+            wrapper.style.flexDirection = 'column';
+            wrapper.style.height = '100%';
+
+            const scrollContainer = document.createElement('div');
+            scrollContainer.style.flex = '1';
+            scrollContainer.style.overflowY = 'auto';
+            scrollContainer.style.paddingRight = '6px';
+
+            const footerContainer = document.createElement('div');
+            footerContainer.style.paddingTop = '12px';
+            footerContainer.style.borderTop = '1px solid #eef2f8';
+            footerContainer.style.flexShrink = '0';
+
+            const presets = type === 'js' ? State.jsPresets : State.regexPresets;
+
+            if (presets.length === 0) {
+                scrollContainer.innerHTML = '<div style="padding:2rem; text-align:center; color:#6b7d8e;">📭 暂无预设，点击下方按钮添加</div>';
+            } else {
+                let presetItemsHTML = '';
+                for (let idx = 0; idx < presets.length; idx++) {
+                    const preset = presets[idx];
+                    let extraHTML = '';
+                    if (type === 'regex') {
+                        extraHTML = '<div style="font-size:0.65rem; margin-top:6px; color:#4a6a82;"><code>/' + escapeHtml(preset.regex) + '/g → ' + escapeHtml(preset.replacement) + '</code></div>';
+                    } else if (type === 'js') {
+                        const previewContent = preset.content.length > 80 ? preset.content.substring(0, 80) + '...' : preset.content;
+                        extraHTML = '<div style="font-size:0.65rem; margin-top:4px; color:#4a6a82; font-family:monospace;">' + escapeHtml(previewContent) + '</div>';
+                    }
+                    presetItemsHTML += '<div class="preset-item">' +
+                        '<div class="preset-item-title">' +
+                        '<span style="font-weight:600; font-size:0.8rem;">' + escapeHtml(preset.name) + '</span>' +
+                        '<div style="display:flex; gap:6px;">' +
+                        '<button class="btn small edit-preset" data-type="' + type + '" data-index="' + idx + '" title="编辑">✏️</button>' +
+                        '<button class="btn small primary apply-preset" data-type="' + type + '" data-index="' + idx + '" title="应用到当前模式">✅</button>' +
+                        '<button class="btn small danger delete-preset" data-type="' + type + '" data-index="' + idx + '" title="删除">🗑️</button>' +
+                        '</div>' +
+                        '</div>' +
+                        '<div style="font-size:0.7rem; color:#4a5c6e; margin-top:4px;">' + escapeHtml(preset.description) + '</div>' +
+                        extraHTML +
+                        '</div>';
+                }
+                scrollContainer.innerHTML = presetItemsHTML;
+            }
+
+            if (type === 'js') {
+                footerContainer.innerHTML = '<div class="flex-row" style="justify-content:flex-start; gap:8px;">' +
+                    '<button id="addJsPresetBtn" class="btn small primary">➕ 新增预设</button>' +
+                    '<button id="exportJsPresetsBtn" class="btn small">📤 导出全部</button>' +
+                    '<button id="importJsPresetsBtn" class="btn small">📂 导入</button>' +
+                    '<button id="resetJsDefaultBtn" class="btn small" style="background:#fff1e0; color:#a35d2c; border-color:#f0cfaa;">🔄 重置为默认</button>' +
+                    '</div>';
+            } else {
+                footerContainer.innerHTML = '<div class="flex-row" style="justify-content:flex-start; gap:8px;">' +
+                    '<button id="addRegexPresetBtn" class="btn small primary">➕ 新增预设</button>' +
+                    '<button id="exportRegexPresetsBtn" class="btn small">📤 导出全部</button>' +
+                    '<button id="importRegexPresetsBtn" class="btn small">📂 导入</button>' +
+                    '<button id="resetRegexDefaultBtn" class="btn small" style="background:#fff1e0; color:#a35d2c; border-color:#f0cfaa;">🔄 重置为默认</button>' +
+                    '</div>';
+            }
+
+            wrapper.appendChild(scrollContainer);
+            wrapper.appendChild(footerContainer);
+            modalBody.appendChild(wrapper);
+            bindPresetEvents(type);
+        }
+
+        function bindPresetEvents(type) {
+            const applyButtons = modalBody.querySelectorAll('.apply-preset');
+            for (let i = 0; i < applyButtons.length; i++) {
+                applyButtons[i].addEventListener('click', function() {
+                    const index = parseInt(this.dataset.index, 10);
+                    if (type === 'js') {
+                        const preset = State.jsPresets[index];
+                        if (preset) {
+                            State.jsScriptContent = preset.content;
+                            const jsScriptArea = document.getElementById('jsScriptArea');
+                            if (jsScriptArea) {
+                                jsScriptArea.value = preset.content;
+                            }
+                            // 如果当前不在JS模式，切换到JS模式
+                            const jsRadio = document.querySelector('input[name="renameMode"][value="js"]');
+                            if (jsRadio && !jsRadio.checked) {
+                                jsRadio.checked = true;
+                                updateParamArea();
+                            }
+                        }
+                    } else {
+                        const preset = State.regexPresets[index];
+                        if (preset) {
+                            State.regexPattern = preset.regex;
+                            State.regexRepl = preset.replacement;
+                            const regexPatternInput = document.getElementById('regexPattern');
+                            const regexReplInput = document.getElementById('regexRepl');
+                            if (regexPatternInput) regexPatternInput.value = preset.regex;
+                            if (regexReplInput) regexReplInput.value = preset.replacement;
+                            const regexRadio = document.querySelector('input[name="renameMode"][value="regex"]');
+                            if (regexRadio && !regexRadio.checked) {
+                                regexRadio.checked = true;
+                                updateParamArea();
+                            }
+                        }
+                    }
+                    saveFullStateToDB();
+                    const presetName = type === 'js' ? State.jsPresets[index].name : State.regexPresets[index].name;
+                    renameStatusSpan.textContent = '✅ 已应用预设: ' + presetName;
+                    closeModal();
+                });
+            }
+
+            const deleteButtons = modalBody.querySelectorAll('.delete-preset');
+            for (let i = 0; i < deleteButtons.length; i++) {
+                deleteButtons[i].addEventListener('click', function() {
+                    const index = parseInt(this.dataset.index, 10);
+                    const presetName = type === 'js' ? State.jsPresets[index].name : State.regexPresets[index].name;
+                    if (confirm('确定要永久删除预设 "' + presetName + '" 吗？')) {
+                        if (type === 'js') {
+                            State.jsPresets.splice(index, 1);
+                        } else {
+                            State.regexPresets.splice(index, 1);
+                        }
+                        saveFullStateToDB();
+                        renderPresetManager(type);
+                        renameStatusSpan.textContent = '🗑️ 已删除预设: ' + presetName;
+                    }
+                });
+            }
+
+            const editButtons = modalBody.querySelectorAll('.edit-preset');
+            for (let i = 0; i < editButtons.length; i++) {
+                editButtons[i].addEventListener('click', function() {
+                    const index = parseInt(this.dataset.index, 10);
+                    const presets = type === 'js' ? State.jsPresets : State.regexPresets;
+                    const preset = presets[index];
+                    const newName = prompt('预设名称', preset.name);
+                    if (newName === null) return;
+                    const newDesc = prompt('描述', preset.description);
+                    if (type === 'js') {
+                        const newContent = prompt('脚本内容', preset.content);
+                        if (newContent !== null) {
+                            State.jsPresets[index] = {
+                                name: newName || '未命名',
+                                description: newDesc || '',
+                                content: newContent
+                            };
+                        }
+                    } else {
+                        const newRegex = prompt('正则表达式', preset.regex);
+                        const newReplacement = prompt('替换文本', preset.replacement);
+                        if (newRegex !== null && newReplacement !== null) {
+                            State.regexPresets[index] = {
+                                name: newName || '未命名',
+                                description: newDesc || '',
+                                regex: newRegex,
+                                replacement: newReplacement
+                            };
+                        }
+                    }
+                    saveFullStateToDB();
+                    renderPresetManager(type);
+                });
+            }
+
+            // 新增、导出、导入、重置按钮
+            if (type === 'js') {
+                const addBtn = document.getElementById('addJsPresetBtn');
+                const exportBtn = document.getElementById('exportJsPresetsBtn');
+                const importBtn = document.getElementById('importJsPresetsBtn');
+                const resetBtn = document.getElementById('resetJsDefaultBtn');
+
+                if (addBtn) {
+                    addBtn.addEventListener('click', function() {
+                        const name = prompt('输入预设名称');
+                        if (!name) return;
+                        const desc = prompt('输入描述（可选）') || '';
+                        const content = prompt('输入脚本内容', 'return name;');
+                        if (content !== null) {
+                            State.jsPresets.push({ name: name, description: desc, content: content });
+                            saveFullStateToDB();
+                            renderPresetManager('js');
+                            renameStatusSpan.textContent = '➕ 已添加新预设: ' + name;
+                        }
+                    });
+                }
+                if (exportBtn) {
+                    exportBtn.addEventListener('click', function() {
+                        const blob = new Blob([JSON.stringify(State.jsPresets, null, 2)], { type: 'application/json' });
+                        saveAs(blob, 'js_presets_backup.json');
+                        renameStatusSpan.textContent = '📤 JS预设已导出';
+                    });
+                }
+                if (importBtn) {
+                    importBtn.addEventListener('click', function() {
+                        const input = document.createElement('input');
+                        input.type = 'file';
+                        input.accept = '.json';
+                        input.onchange = async function(e) {
+                            const file = e.target.files[0];
+                            if (!file) return;
+                            try {
+                                const text = await file.text();
+                                const imported = JSON.parse(text);
+                                if (Array.isArray(imported)) {
+                                    State.jsPresets = imported;
+                                    saveFullStateToDB();
+                                    renderPresetManager('js');
+                                    renameStatusSpan.textContent = '📂 已导入 ' + imported.length + ' 个JS预设';
+                                } else {
+                                    alert('JSON格式不正确，应为一个数组');
+                                }
+                            } catch (err) {
+                                alert('解析JSON失败: ' + err.message);
+                            }
+                        };
+                        input.click();
+                    });
+                }
+                if (resetBtn) {
+                    resetBtn.addEventListener('click', function() {
+                        if (confirm('确定要重置所有JS预设为默认吗？您自定义的预设将丢失。')) {
+                            State.jsPresets = JSON.parse(JSON.stringify(defaultJsPresets));
+                            saveFullStateToDB();
+                            renderPresetManager('js');
+                            renameStatusSpan.textContent = '🔄 JS预设已重置为默认';
+                        }
+                    });
+                }
+            } else {
+                const addBtn = document.getElementById('addRegexPresetBtn');
+                const exportBtn = document.getElementById('exportRegexPresetsBtn');
+                const importBtn = document.getElementById('importRegexPresetsBtn');
+                const resetBtn = document.getElementById('resetRegexDefaultBtn');
+
+                if (addBtn) {
+                    addBtn.addEventListener('click', function() {
+                        const name = prompt('输入预设名称');
+                        if (!name) return;
+                        const desc = prompt('输入描述（可选）') || '';
+                        const regex = prompt('输入正则表达式');
+                        if (regex === null) return;
+                        const replacement = prompt('输入替换文本', '');
+                        if (replacement !== null) {
+                            State.regexPresets.push({ name: name, description: desc, regex: regex, replacement: replacement });
+                            saveFullStateToDB();
+                            renderPresetManager('regex');
+                            renameStatusSpan.textContent = '➕ 已添加新正则预设: ' + name;
+                        }
+                    });
+                }
+                if (exportBtn) {
+                    exportBtn.addEventListener('click', function() {
+                        const blob = new Blob([JSON.stringify(State.regexPresets, null, 2)], { type: 'application/json' });
+                        saveAs(blob, 'regex_presets_backup.json');
+                        renameStatusSpan.textContent = '📤 正则预设已导出';
+                    });
+                }
+                if (importBtn) {
+                    importBtn.addEventListener('click', function() {
+                        const input = document.createElement('input');
+                        input.type = 'file';
+                        input.accept = '.json';
+                        input.onchange = async function(e) {
+                            const file = e.target.files[0];
+                            if (!file) return;
+                            try {
+                                const text = await file.text();
+                                const imported = JSON.parse(text);
+                                if (Array.isArray(imported)) {
+                                    State.regexPresets = imported;
+                                    saveFullStateToDB();
+                                    renderPresetManager('regex');
+                                    renameStatusSpan.textContent = '📂 已导入 ' + imported.length + ' 个正则预设';
+                                } else {
+                                    alert('JSON格式不正确，应为一个数组');
+                                }
+                            } catch (err) {
+                                alert('解析JSON失败: ' + err.message);
+                            }
+                        };
+                        input.click();
+                    });
+                }
+                if (resetBtn) {
+                    resetBtn.addEventListener('click', function() {
+                        if (confirm('确定要重置所有正则预设为默认吗？您自定义的预设将丢失。')) {
+                            State.regexPresets = JSON.parse(JSON.stringify(defaultRegexPresets));
+                            saveFullStateToDB();
+                            renderPresetManager('regex');
+                            renameStatusSpan.textContent = '🔄 正则预设已重置为默认';
+                        }
+                    });
+                }
+            }
+        }
+
+        // ==================== 预览模态框 ====================
+        function showPreviewModal() {
+            if (!State.renameMapping.length) {
+                alert('没有可预览的文件，请先选择源文件。');
+                return;
+            }
+            modalTitle.textContent = '🔍 重命名对照预览';
+            let originalListHTML = '';
+            let newListHTML = '';
+            for (let i = 0; i < State.renameMapping.length; i++) {
+                const item = State.renameMapping[i];
+                originalListHTML += '<li>📄 ' + escapeHtml(item.fullName) + '</li>';
+                newListHTML += '<li>✏️ ' + escapeHtml(item.newBase + item.ext) + '</li>';
+            }
+            modalBody.innerHTML = '<div class="preview-split">' +
+                '<div class="preview-col"><h4>📄 源文件名 (' + State.renameMapping.length + ')</h4><ul class="preview-list" id="originalPreviewList">' + originalListHTML + '</ul></div>' +
+                '<div class="preview-col"><h4>✨ 重命名后</h4><ul class="preview-list" id="newPreviewList">' + newListHTML + '</ul></div>' +
+                '</div>';
+            currentModalType = 'preview';
+            loadModalPosition('preview');
+            globalModal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+            // 同步滚动
+            setTimeout(function() {
+                const origList = document.getElementById('originalPreviewList');
+                const newList = document.getElementById('newPreviewList');
+                if (origList && newList) {
+                    origList.addEventListener('scroll', function() {
+                        newList.scrollTop = origList.scrollTop;
+                    });
+                    newList.addEventListener('scroll', function() {
+                        origList.scrollTop = newList.scrollTop;
+                    });
+                }
+            }, 100);
+        }
+
+        // ==================== 导出ZIP包 ====================
+        async function exportZip() {
+            if (!State.renameMapping.length) {
+                alert('没有文件可导出，请先选择源文件。');
+                return;
+            }
+            if (typeof JSZip === 'undefined') {
+                alert('JSZip库加载失败，无法创建ZIP包。请检查网络连接并刷新页面。');
+                return;
+            }
+            const zip = new JSZip();
+            const skippedFiles = [];
+
+            for (let i = 0; i < State.renameMapping.length; i++) {
+                const item = State.renameMapping[i];
+                const newFullName = item.newBase + item.ext;
+                let zipPath = newFullName;
+
+                if (State.preserveStructure && item.dirPath) {
+                    // 统一处理斜杠，再清理每个路径段
+                    const normalizedDir = item.dirPath.replace(/\\/g, '/');
+                    const cleanParts = normalizedDir.split('/').map(function(part) {
+                        return safePathComponent(part);
+                    }).filter(function(part) { return part.length > 0; });
+                    const cleanDir = cleanParts.join('/');
+                    zipPath = cleanDir ? cleanDir + '/' + newFullName : newFullName;
+                    if (zipPath.includes('..')) {
+                        skippedFiles.push(item.fullName + ' (路径包含非法字符)');
+                        continue;
+                    }
+                }
+
+                if (zip.file(zipPath) && !State.overwrite) {
+                    skippedFiles.push(item.fullName + ' (ZIP中已存在同名文件)');
+                    continue;
+                }
+
+                try {
+                    const fileData = await item.fileObj.arrayBuffer();
+                    zip.file(zipPath, fileData, { binary: true });
+                } catch (err) {
+                    skippedFiles.push(item.fullName + ' (读取失败: ' + err.message + ')');
+                }
+            }
+
+            if (skippedFiles.length > 0) {
+                const skipMessage = '以下文件被跳过:\n' + skippedFiles.join('\n');
+                alert(skipMessage);
+            }
+
+            try {
+                const blob = await zip.generateAsync({ type: 'blob' });
+                saveAs(blob, 'renamed_files_export.zip');
+                renameStatusSpan.textContent = '🎉 ZIP导出成功！共处理文件，跳过 ' + skippedFiles.length + ' 个';
+            } catch (err) {
+                alert('ZIP生成失败: ' + err.message);
+                renameStatusSpan.textContent = '❌ ZIP导出失败';
+            }
+        }
+
+        // ==================== 模态框拖拽与调整大小 ====================
+        function loadModalPosition(type) {
+            const storageKey = type === 'preview' ? 'modal_preview_pos' : 'modal_preset_pos';
+            const saved = localStorage.getItem(storageKey);
+            if (saved) {
+                try {
+                    const pos = JSON.parse(saved);
+                    modalContainer.style.left = pos.left + 'px';
+                    modalContainer.style.top = pos.top + 'px';
+                    modalContainer.style.width = pos.width + 'px';
+                    modalContainer.style.height = pos.height + 'px';
+                    return;
+                } catch (e) {}
+            }
+            // 默认居中
+            const defaultWidth = Math.min(900, window.innerWidth * 0.85);
+            const defaultHeight = Math.min(600, window.innerHeight * 0.7);
+            modalContainer.style.left = Math.max(0, (window.innerWidth - defaultWidth) / 2) + 'px';
+            modalContainer.style.top = Math.max(0, (window.innerHeight - defaultHeight) / 2) + 'px';
+            modalContainer.style.width = defaultWidth + 'px';
+            modalContainer.style.height = defaultHeight + 'px';
+        }
+
+        function saveModalPosition(type) {
+            const storageKey = type === 'preview' ? 'modal_preview_pos' : 'modal_preset_pos';
+            const position = {
+                left: parseInt(modalContainer.style.left, 10) || 0,
+                top: parseInt(modalContainer.style.top, 10) || 0,
+                width: parseInt(modalContainer.style.width, 10) || 800,
+                height: parseInt(modalContainer.style.height, 10) || 500
+            };
+            localStorage.setItem(storageKey, JSON.stringify(position));
+        }
+
+        function initModalDragResize() {
+            const header = document.querySelector('.modal-header');
+            const resizeHandle = document.getElementById('resizeHandle');
+            if (!header || !resizeHandle) return;
+
+            let isDragging = false;
+            let isResizing = false;
+            let startMouseX, startMouseY, startLeft, startTop, startWidth, startHeight;
+
+            function onPointerMove(e) {
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+                if (isDragging) {
+                    const newLeft = Math.max(0, Math.min(window.innerWidth - 100, startLeft + clientX - startMouseX));
+                    const newTop = Math.max(0, Math.min(window.innerHeight - 80, startTop + clientY - startMouseY));
+                    modalContainer.style.left = newLeft + 'px';
+                    modalContainer.style.top = newTop + 'px';
+                } else if (isResizing) {
+                    const newWidth = Math.max(340, Math.min(window.innerWidth - 40, startWidth + clientX - startMouseX));
+                    const newHeight = Math.max(300, Math.min(window.innerHeight - 60, startHeight + clientY - startMouseY));
+                    modalContainer.style.width = newWidth + 'px';
+                    modalContainer.style.height = newHeight + 'px';
+                }
+            }
+
+            function onPointerUp() {
+                if (isDragging || isResizing) {
+                    if (currentModalType) {
+                        saveModalPosition(currentModalType);
+                    }
+                    isDragging = false;
+                    isResizing = false;
+                    document.removeEventListener('mousemove', onPointerMove);
+                    document.removeEventListener('mouseup', onPointerUp);
+                    document.removeEventListener('touchmove', onPointerMove);
+                    document.removeEventListener('touchend', onPointerUp);
+                }
+            }
+
+            header.addEventListener('mousedown', function(e) {
+                if (e.target.tagName === 'BUTTON') return;
+                isDragging = true;
+                startMouseX = e.clientX;
+                startMouseY = e.clientY;
+                startLeft = parseInt(modalContainer.style.left, 10) || 0;
+                startTop = parseInt(modalContainer.style.top, 10) || 0;
+                document.addEventListener('mousemove', onPointerMove);
+                document.addEventListener('mouseup', onPointerUp);
+                e.preventDefault();
+            });
+
+            header.addEventListener('touchstart', function(e) {
+                if (e.target.tagName === 'BUTTON') return;
+                isDragging = true;
+                startMouseX = e.touches[0].clientX;
+                startMouseY = e.touches[0].clientY;
+                startLeft = parseInt(modalContainer.style.left, 10) || 0;
+                startTop = parseInt(modalContainer.style.top, 10) || 0;
+                document.addEventListener('touchmove', onPointerMove, { passive: false });
+                document.addEventListener('touchend', onPointerUp);
+                e.preventDefault();
+            });
+
+            resizeHandle.addEventListener('mousedown', function(e) {
+                isResizing = true;
+                startMouseX = e.clientX;
+                startMouseY = e.clientY;
+                startWidth = modalContainer.offsetWidth;
+                startHeight = modalContainer.offsetHeight;
+                document.addEventListener('mousemove', onPointerMove);
+                document.addEventListener('mouseup', onPointerUp);
+                e.stopPropagation();
+                e.preventDefault();
+            });
+
+            resizeHandle.addEventListener('touchstart', function(e) {
+                isResizing = true;
+                startMouseX = e.touches[0].clientX;
+                startMouseY = e.touches[0].clientY;
+                startWidth = modalContainer.offsetWidth;
+                startHeight = modalContainer.offsetHeight;
+                document.addEventListener('touchmove', onPointerMove, { passive: false });
+                document.addEventListener('touchend', onPointerUp);
+                e.stopPropagation();
+                e.preventDefault();
+            });
+        }
+
+        function closeModal() {
+            globalModal.classList.remove('active');
+            document.body.style.overflow = '';
+            if (currentModalType) {
+                saveModalPosition(currentModalType);
+                currentModalType = null;
+            }
+        }
+
+        // ==================== 列宽调整 ====================
+        function initColumnResizing() {
+            const table = document.getElementById('fileTable');
+            const colgroup = document.getElementById('tableColGroup');
+            if (!table || !colgroup) return;
+            const cols = colgroup.querySelectorAll('col');
+            if (State.columnWidths && State.columnWidths.length === 4) {
+                for (let i = 0; i < cols.length; i++) {
+                    cols[i].style.width = State.columnWidths[i] + '%';
+                }
+            }
+
+            const headers = document.querySelectorAll('.file-table th');
+            let startX = 0;
+            let startWidth = 0;
+            let currentCol = null;
+            let isResizingColumn = false;
+
+            function getColElement(index) {
+                return colgroup.querySelectorAll('col')[index];
+            }
+
+            function onColumnResizeMove(e) {
+                if (!isResizingColumn || !currentCol) return;
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const diffX = clientX - startX;
+                let newWidthPx = Math.max(40, startWidth + diffX);
+                const totalWidth = table.offsetWidth;
+                const percent = (newWidthPx / totalWidth) * 100;
+                currentCol.style.width = percent + '%';
+                e.preventDefault();
+            }
+
+            function onColumnResizeEnd() {
+                if (isResizingColumn) {
+                    const widths = [];
+                    for (let i = 0; i < 4; i++) {
+                        const col = getColElement(i);
+                        widths.push(col ? parseFloat(col.style.width) || 25 : 25);
+                    }
+                    State.columnWidths = widths;
+                    saveFullStateToDB();
+                    isResizingColumn = false;
+                    currentCol = null;
+                    document.removeEventListener('mousemove', onColumnResizeMove);
+                    document.removeEventListener('mouseup', onColumnResizeEnd);
+                    document.removeEventListener('touchmove', onColumnResizeMove);
+                    document.removeEventListener('touchend', onColumnResizeEnd);
+                }
+            }
+
+            for (let idx = 0; idx < headers.length; idx++) {
+                const th = headers[idx];
+                const handle = th.querySelector('.resize-handle');
+                if (!handle) continue;
+
+                const startResize = function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    isResizingColumn = true;
+                    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                    startX = clientX;
+                    const col = getColElement(idx);
+                    if (col) {
+                        startWidth = (parseFloat(col.style.width) / 100) * table.offsetWidth;
+                        currentCol = col;
+                    } else {
+                        startWidth = th.offsetWidth;
+                        currentCol = null;
+                    }
+                    document.addEventListener('mousemove', onColumnResizeMove);
+                    document.addEventListener('mouseup', onColumnResizeEnd);
+                    document.addEventListener('touchmove', onColumnResizeMove, { passive: false });
+                    document.addEventListener('touchend', onColumnResizeEnd);
+                };
+
+                handle.addEventListener('mousedown', startResize);
+                handle.addEventListener('touchstart', startResize, { passive: false });
+            }
+        }
+
+        // ==================== 主题切换 ====================
+        function applyTheme(theme) {
+            document.body.className = '';
+            document.body.classList.add('theme-' + theme);
+            State.theme = theme;
+            saveFullStateToDB();
+            const dots = document.querySelectorAll('.theme-dot');
+            for (let i = 0; i < dots.length; i++) {
+                if (dots[i].dataset.theme === theme) {
+                    dots[i].classList.add('active');
+                } else {
+                    dots[i].classList.remove('active');
+                }
+            }
+        }
+
+        // ==================== 应用初始化 ====================
+        async function initApp() {
+            // 打开数据库
+            await openDB();
+            // 加载持久化状态
+            await loadStateFromDB();
+            // 请求持久存储
+            requestPersistentStorage();
+
+            // 应用主题
+            applyTheme(State.theme);
+
+            // 恢复UI状态
+            document.getElementById('overwriteCheckbox').checked = State.overwrite;
+            document.getElementById('preserveStructureCheckbox').checked = State.preserveStructure;
+
+            const modeRadio = document.querySelector('input[name="renameMode"][value="' + State.currentMode + '"]');
+            if (modeRadio) {
+                modeRadio.checked = true;
+            } else {
+                // 默认选择prefix
+                const defaultRadio = document.querySelector('input[name="renameMode"][value="prefix"]');
+                if (defaultRadio) defaultRadio.checked = true;
+                State.currentMode = 'prefix';
+            }
+
+            // 渲染参数区域和表格
+            updateParamArea();
+            renderTable();
+            updateSrcFileCount();
+
+            // ==================== 事件绑定 ====================
+
+            // 源文件选择（兼容文件夹与多文件，无需弹窗确认）
+            document.getElementById('selectSourceBtn').addEventListener('click', function() {
+                const fileInput = document.createElement('input');
+                fileInput.type = 'file';
+                fileInput.webkitdirectory = true;
+                fileInput.multiple = true;
+                fileInput.onchange = function(e) {
+                    if (e.target.files.length > 0) {
+                        handleFileSelection(Array.from(e.target.files));
+                    }
+                };
+                fileInput.click();
+            });
+
+            // 清空文件
+            document.getElementById('clearFilesBtn').addEventListener('click', clearAllFiles);
+
+            // 应用规则
+            document.getElementById('applyRuleBtn').addEventListener('click', applyRuleToAll);
+
+            // 预览重命名
+            document.getElementById('previewRenameBtn').addEventListener('click', showPreviewModal);
+
+            // 导出ZIP
+            document.getElementById('startRenameBtn').addEventListener('click', exportZip);
+
+            // 导入映射文件
+            document.getElementById('importMappingBtn').addEventListener('click', function() {
+                const fileInput = document.createElement('input');
+                fileInput.type = 'file';
+                fileInput.accept = '.txt,.csv,.xlsx,.xls';
+                fileInput.onchange = function(e) {
+                    if (e.target.files[0]) {
+                        importMappingFromFile(e.target.files[0]);
+                    }
+                };
+                fileInput.click();
+            });
+
+            // 粘贴映射文本
+            document.getElementById('pasteMappingBtn').addEventListener('click', function() {
+                const text = prompt('请粘贴映射文本 (每行格式: 原始主体=新主体)');
+                if (text !== null && text.trim() !== '') {
+                    applyMappingFromText(text);
+                }
+            });
+
+            // 导出映射 (多格式：XLSX/CSV/TXT，导出全部行)
+            document.getElementById('exportMappingTemplateBtn').addEventListener('click', function() {
+                if (!State.renameMapping.length) {
+                    alert('没有映射数据可导出，请先选择源文件。');
+                    return;
+                }
+                const format = prompt('请选择导出格式，输入数字：\n1. XLSX (Excel)\n2. CSV (逗号分隔)\n3. TXT (纯文本)', '1');
+                if (format === null) return;
+                if (format === '1') {
+                    exportFullMapping('xlsx');
+                } else if (format === '2') {
+                    exportFullMapping('csv');
+                } else if (format === '3') {
+                    exportFullMapping('txt');
+                } else {
+                    alert('无效的选择，请输入 1、2 或 3');
+                }
+            });
+
+            // 全局重置按钮
+            document.getElementById('globalResetBtn').addEventListener('click', function() {
+                if (confirm('⚠️ 重置将清除所有本地数据和缓存，包括设置、预设和文件缓存。确定继续吗？')) {
+                    try {
+                        indexedDB.deleteDatabase(DB_NAME);
+                    } catch (e) {}
+                    localStorage.clear();
+                    location.reload();
+                }
+            });
+
+            // 关闭模态框
+            document.getElementById('closeGlobalModalBtn').addEventListener('click', closeModal);
+            globalModal.addEventListener('click', function(e) {
+                if (e.target === globalModal) {
+                    closeModal();
+                }
+            });
+
+            // 重命名模式切换
+            const renameModeRadios = document.querySelectorAll('input[name="renameMode"]');
+            for (let i = 0; i < renameModeRadios.length; i++) {
+                renameModeRadios[i].addEventListener('change', function() {
+                    updateParamArea();
+                });
+            }
+
+            // 覆盖同名复选框
+            document.getElementById('overwriteCheckbox').addEventListener('change', function(e) {
+                State.overwrite = e.target.checked;
+                saveFullStateToDB();
+            });
+
+            // 保留文件夹结构复选框
+            document.getElementById('preserveStructureCheckbox').addEventListener('change', function(e) {
+                State.preserveStructure = e.target.checked;
+                saveFullStateToDB();
+            });
+
+            // 主题切换
+            const themeDots = document.querySelectorAll('.theme-dot');
+            for (let i = 0; i < themeDots.length; i++) {
+                themeDots[i].addEventListener('click', function(e) {
+                    const theme = e.target.dataset.theme;
+                    if (theme) {
+                        applyTheme(theme);
+                    }
+                });
+            }
+
+            // 键盘快捷键：ESC关闭模态框
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && globalModal.classList.contains('active')) {
+                    closeModal();
+                }
+            });
+
+            // 初始化模态框拖拽和调整大小
+            initModalDragResize();
+
+            // 初始化表格列宽拖拽
+            initColumnResizing();
+
+            // 最终状态提示
+            renameStatusSpan.textContent = '✅ 就绪 · IndexedDB 持久缓存已激活 | 支持XLSX/CSV映射模板 | 表头可拖拽调节列宽';
+        }
+
+        // ==================== 页面加载启动 ====================
+        window.addEventListener('load', function() {
+            initApp().catch(function(error) {
+                console.error('应用初始化失败:', error);
+                alert('应用初始化失败: ' + error.message + '\n请尝试刷新页面或清除浏览器数据。');
+            });
+        });
+
+        // ==================== 页面卸载时保存关键状态 ====================
+        window.addEventListener('beforeunload', function() {
+            if (db) {
+                try {
+                    saveFullStateToDB();
+                } catch (e) {}
+            }
+        });
+
+    })();
+</script>
+</body>
+</html>
