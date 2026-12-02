@@ -1,0 +1,18 @@
+file-rename-expert/
+│
+├── index.html                          # [HTML] 页面骨架 + CDN + <link>/<script type="module">
+├── styles.css                          # [CSS ] 全部样式（~350 行，含 5 个主题变量）
+│
+└── js/                                 # 8 个 ES Module（原生 <script type="module">）
+    │
+    ├── core.js                         # 基础层 · 全局常量 + State 单例 + 默认预设 + 纯工具
+    ├── storage.js                      # 基础层 · IndexedDB 封装 + 串行保存队列 + 加载/持久存储
+    │
+    ├── rename-engine.js                # 领域层 · 六种模式规则引擎（纯逻辑，返回结果对象）
+    ├── file-service.js                 # 领域层 · 文件选择/去重/映射构建/映射导入导出
+    ├── preset-service.js               # 领域层 · 预设 CRUD/合并/迁移/删除标记/导入校验
+    ├── export-service.js               # 领域层 · ZIP 导出 + 文件夹导出（快照/跳过/忙状态）
+    │
+    ├── ui.js                           # 表现层 · 所有 UI 渲染 + 事件绑定 + 模态框（内部 8 区块）
+    │
+    └── app.js                          # 入口层 · initApp + 生命周期 + 启动 ui.initUI()
