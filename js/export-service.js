@@ -1,3 +1,4 @@
+// filename: js/export-service.js
 // ============================================================
 // 领域层 · ZIP 导出 + 文件夹导出（快照 + 跳过 + 忙状态注入）
 // 依赖：./core.js
@@ -42,6 +43,13 @@ function formatSkippedFilesMessage(skippedFiles) {
 }
 
 // ------------------------------------------------------------
+// 组装单条跳过消息（统一格式：目标路径 ← 原文件名 (原因)）
+// ------------------------------------------------------------
+function buildSkippedEntry(targetPath, originalFullName, reason) {
+    return targetPath + ' ← ' + originalFullName + ' (' + reason + ')';
+}
+
+// ------------------------------------------------------------
 // ZIP 导出
 // 返回 { success, successCount, skippedCount, error, aborted }
 // ------------------------------------------------------------
@@ -80,12 +88,12 @@ export async function exportZip(options) {
 
             const finalValidation = validateFinalFilename(item.newBase, item.ext);
             if (!finalValidation.valid) {
-                skippedFiles.push(item.fullName + ' (文件名不合法: ' + finalValidation.reason + ')');
+                skippedFiles.push(buildSkippedEntry(zipPath, item.fullName, '文件名不合法: ' + finalValidation.reason));
                 continue;
             }
 
             if (zip.file(zipPath) && !snapshot.overwrite) {
-                skippedFiles.push(item.fullName + ' (ZIP中已存在同名文件)');
+                skippedFiles.push(buildSkippedEntry(zipPath, item.fullName, 'ZIP中已存在同名文件'));
                 continue;
             }
 
@@ -94,7 +102,7 @@ export async function exportZip(options) {
                 zip.file(zipPath, fileData, { binary: true });
                 successCount++;
             } catch (err) {
-                skippedFiles.push(item.fullName + ' (读取失败: ' + err.message + ')');
+                skippedFiles.push(buildSkippedEntry(zipPath, item.fullName, '读取失败: ' + err.message));
             }
 
             if (typeof setStatusMessage === 'function' && (i % 10 === 0 || i === snapshot.items.length - 1)) {
@@ -151,12 +159,18 @@ export async function exportToLocalFolder(options) {
             const item = snapshot.items[i];
             const newFullName = item.newBase + item.ext;
             const finalValidation = validateFinalFilename(item.newBase, item.ext);
+
+            // 验证失败：此时尚未处理目录，用 dirPath 前缀拼接目标显示路径
             if (!finalValidation.valid) {
-                skippedFiles.push(item.fullName + ' (文件名不合法: ' + finalValidation.reason + ')');
+                const preValidationPath = item.dirPath
+                    ? item.dirPath.replace(/\\/g, '/') + '/' + newFullName
+                    : newFullName;
+                skippedFiles.push(buildSkippedEntry(preValidationPath, item.fullName, '文件名不合法: ' + finalValidation.reason));
                 continue;
             }
 
             let targetDirHandle = dirHandle;
+            let targetDirPath = '';
 
             if (snapshot.preserveStructure && item.dirPath) {
                 const normalizedDir = item.dirPath.replace(/\\/g, '/');
@@ -168,27 +182,32 @@ export async function exportToLocalFolder(options) {
                 let dirCreationFailed = false;
                 for (let p = 0; p < cleanParts.length; p++) {
                     const part = cleanParts[p];
-                    currentPath = currentPath ? currentPath + '/' + part : part;
+                    const nextPath = currentPath ? currentPath + '/' + part : part;
                     try {
-                        if (!pathCache.has(currentPath)) {
+                        if (!pathCache.has(nextPath)) {
                             targetDirHandle = await targetDirHandle.getDirectoryHandle(part, { create: true });
-                            pathCache.set(currentPath, targetDirHandle);
+                            pathCache.set(nextPath, targetDirHandle);
                         } else {
-                            targetDirHandle = pathCache.get(currentPath);
+                            targetDirHandle = pathCache.get(nextPath);
                         }
+                        currentPath = nextPath;
                     } catch (dirError) {
-                        skippedFiles.push(item.fullName + ' (目录创建失败: ' + dirError.message + ')');
+                        const failedTargetPath = nextPath + '/' + newFullName;
+                        skippedFiles.push(buildSkippedEntry(failedTargetPath, item.fullName, '目录创建失败: ' + dirError.message));
                         dirCreationFailed = true;
                         break;
                     }
                 }
+                targetDirPath = currentPath;
                 if (dirCreationFailed) continue;
             }
+
+            const targetDisplayPath = targetDirPath ? targetDirPath + '/' + newFullName : newFullName;
 
             try {
                 await targetDirHandle.getFileHandle(newFullName);
                 if (!snapshot.overwrite) {
-                    skippedFiles.push(item.fullName + ' (目标文件夹中已存在同名文件)');
+                    skippedFiles.push(buildSkippedEntry(targetDisplayPath, item.fullName, '目标文件夹中已存在同名文件'));
                     continue;
                 }
             } catch (e) {
@@ -202,7 +221,7 @@ export async function exportToLocalFolder(options) {
                 await writable.close();
                 successCount++;
             } catch (writeError) {
-                skippedFiles.push(item.fullName + ' (写入失败: ' + writeError.message + ')');
+                skippedFiles.push(buildSkippedEntry(targetDisplayPath, item.fullName, '写入失败: ' + writeError.message));
             }
 
             if (typeof setStatusMessage === 'function' && (i % 10 === 0 || i === snapshot.items.length - 1)) {

@@ -1,3 +1,4 @@
+// filename: js/app.js
 // ============================================================
 // 入口层 · initApp + 生命周期（薄入口）
 // 依赖：./core.js、./storage.js、./preset-service.js、./ui.js
@@ -17,11 +18,7 @@ import {
 
 import { mergePresets } from './preset-service.js';
 
-import {
-    initUI,
-    setStatusMessage,
-    checkLibrariesAndDisableButtons
-} from './ui.js';
+import { initUI } from './ui.js';
 
 // ------------------------------------------------------------
 // 初始化流程

@@ -1,3 +1,4 @@
+// filename: js/ui.js
 // ============================================================
 // 表现层 · 所有 UI 渲染 + 事件绑定 + 模态框基座
 // 依赖：./core.js、./storage.js、./rename-engine.js、./file-service.js、
@@ -52,8 +53,7 @@ import {
     deletePreset,
     resetPresetsToDefault,
     importPresets,
-    validateImportedPresets,
-    markDefaultPresetRenamed
+    validateImportedPresets
 } from './preset-service.js';
 
 import {
@@ -103,6 +103,7 @@ export function setStatusMessage(message, type) {
     const statusSpan = document.getElementById('renameStatus');
     if (!statusSpan) return;
     statusSpan.textContent = message;
+    statusSpan.title = message;
     if (type === 'error') {
         statusSpan.style.color = '#b23b3b';
     } else if (type === 'success') {
@@ -196,17 +197,17 @@ function buildRegexHtml() {
     html += '<label>➡️ 替换文本: <input id="regexRepl" type="text" value="' + escapeHtml(State.regexRepl, true) + '" placeholder="替换内容或函数字符串"></label>';
     html += '</div>';
     html += '<div style="font-size:0.65rem; color:#6082a0; margin-top:4px;">💡 支持函数字符串: match => ({ \'一\':\'1\' }[match]||match)</div>';
-    html += '<div style="margin-top:8px;"><button id="regexPresetManagerBtn" class="btn small">📚 管理正则预设库</button></div>';
+    html += '<div style="margin-top:8px;"><button id="regexPresetManagerBtn" type="button" class="btn small">📚 管理正则预设库</button></div>';
     return html;
 }
 
 function buildJsHtml() {
     let html = '<textarea id="jsScriptArea" rows="5" style="width:100%; border-radius:1rem; font-family: monospace;">' + escapeHtml(State.jsScriptContent) + '</textarea>';
     html += '<div class="flex-row" style="margin-top:8px;">';
-    html += '<button id="testJsBtn" class="btn small">🧪 测试</button>';
-    html += '<button id="loadJsFileBtn" class="btn small">📂 加载.js</button>';
-    html += '<button id="saveJsFileBtn" class="btn small">💾 保存脚本</button>';
-    html += '<button id="jsPresetManagerBtn" class="btn primary small">📚 管理脚本预设库</button>';
+    html += '<button id="testJsBtn" type="button" class="btn small">🧪 测试</button>';
+    html += '<button id="loadJsFileBtn" type="button" class="btn small">📂 加载.js</button>';
+    html += '<button id="saveJsFileBtn" type="button" class="btn small">💾 保存脚本</button>';
+    html += '<button id="jsPresetManagerBtn" type="button" class="btn primary small">📚 管理脚本预设库</button>';
     html += '<span style="font-size:0.65rem; color:#b06030;">⚠️ 仅运行可信脚本 · 脚本无超时保护，请确保无死循环</span>';
     html += '</div>';
     return html;
@@ -603,7 +604,7 @@ export function loadModalPosition(type) {
         try {
             const pos = JSON.parse(saved);
             const width = Math.max(340, Math.min(window.innerWidth - 20, pos.width || 800));
-            const height = Math.max(300, Math.min(window.innerHeight - 20, pos.height || 500));
+            const height = Math.max(320, Math.min(window.innerHeight - 20, pos.height || 500));
             const left = Math.max(0, Math.min(window.innerWidth - width, pos.left || 0));
             const top = Math.max(0, Math.min(window.innerHeight - height, pos.top || 0));
             domRefs.modalContainer.style.left = left + 'px';
@@ -616,7 +617,7 @@ export function loadModalPosition(type) {
         }
     }
     const defaultWidth = Math.min(900, Math.max(340, window.innerWidth * 0.85));
-    const defaultHeight = Math.min(600, Math.max(300, window.innerHeight * 0.7));
+    const defaultHeight = Math.min(600, Math.max(320, window.innerHeight * 0.7));
     domRefs.modalContainer.style.left = Math.max(0, (window.innerWidth - defaultWidth) / 2) + 'px';
     domRefs.modalContainer.style.top = Math.max(0, (window.innerHeight - defaultHeight) / 2) + 'px';
     domRefs.modalContainer.style.width = defaultWidth + 'px';
@@ -675,7 +676,7 @@ export function initModalDragResize() {
             domRefs.modalContainer.style.top = newTop + 'px';
         } else if (isResizing) {
             const newWidth = Math.max(340, Math.min(window.innerWidth - 40, startWidth + clientX - startMouseX));
-            const newHeight = Math.max(300, Math.min(window.innerHeight - 60, startHeight + clientY - startMouseY));
+            const newHeight = Math.max(320, Math.min(window.innerHeight - 60, startHeight + clientY - startMouseY));
             domRefs.modalContainer.style.width = newWidth + 'px';
             domRefs.modalContainer.style.height = newHeight + 'px';
         }
@@ -890,9 +891,9 @@ export function renderPresetManager(type) {
                 '<div class="preset-item-title">' +
                 '<span style="font-weight:600; font-size:0.8rem;">' + escapeHtml(preset.name || '未命名') + '</span>' +
                 '<div style="display:flex; gap:6px;">' +
-                '<button class="btn small edit-preset" data-type="' + type + '" data-index="' + idx + '" title="编辑">✏️</button>' +
-                '<button class="btn small primary apply-preset" data-type="' + type + '" data-index="' + idx + '" title="应用到当前模式">✅</button>' +
-                '<button class="btn small danger delete-preset" data-type="' + type + '" data-index="' + idx + '" title="删除">🗑️</button>' +
+                '<button type="button" class="btn small edit-preset" data-type="' + type + '" data-index="' + idx + '" title="编辑">✏️</button>' +
+                '<button type="button" class="btn small primary apply-preset" data-type="' + type + '" data-index="' + idx + '" title="应用到当前模式">✅</button>' +
+                '<button type="button" class="btn small danger delete-preset" data-type="' + type + '" data-index="' + idx + '" title="删除">🗑️</button>' +
                 '</div>' +
                 '</div>' +
                 '<div style="font-size:0.7rem; color:#4a5c6e; margin-top:4px;">' + escapeHtml(preset.description || '') + '</div>' +
@@ -904,17 +905,17 @@ export function renderPresetManager(type) {
 
     if (type === 'js') {
         footerContainer.innerHTML = '<div class="flex-row" style="justify-content:flex-start; gap:8px;">' +
-            '<button id="addJsPresetBtn" class="btn small primary">➕ 新增预设</button>' +
-            '<button id="exportJsPresetsBtn" class="btn small">📤 导出全部</button>' +
-            '<button id="importJsPresetsBtn" class="btn small">📂 导入</button>' +
-            '<button id="resetJsDefaultBtn" class="btn small" style="background:#fff1e0; color:#a35d2c; border-color:#f0cfaa;">🔄 重置为默认</button>' +
+            '<button id="addJsPresetBtn" type="button" class="btn small primary">➕ 新增预设</button>' +
+            '<button id="exportJsPresetsBtn" type="button" class="btn small">📤 导出全部</button>' +
+            '<button id="importJsPresetsBtn" type="button" class="btn small">📂 导入</button>' +
+            '<button id="resetJsDefaultBtn" type="button" class="btn small" style="background:#fff1e0; color:#a35d2c; border-color:#f0cfaa;">🔄 重置为默认</button>' +
             '</div>';
     } else {
         footerContainer.innerHTML = '<div class="flex-row" style="justify-content:flex-start; gap:8px;">' +
-            '<button id="addRegexPresetBtn" class="btn small primary">➕ 新增预设</button>' +
-            '<button id="exportRegexPresetsBtn" class="btn small">📤 导出全部</button>' +
-            '<button id="importRegexPresetsBtn" class="btn small">📂 导入</button>' +
-            '<button id="resetRegexDefaultBtn" class="btn small" style="background:#fff1e0; color:#a35d2c; border-color:#f0cfaa;">🔄 重置为默认</button>' +
+            '<button id="addRegexPresetBtn" type="button" class="btn small primary">➕ 新增预设</button>' +
+            '<button id="exportRegexPresetsBtn" type="button" class="btn small">📤 导出全部</button>' +
+            '<button id="importRegexPresetsBtn" type="button" class="btn small">📂 导入</button>' +
+            '<button id="resetRegexDefaultBtn" type="button" class="btn small" style="background:#fff1e0; color:#a35d2c; border-color:#f0cfaa;">🔄 重置为默认</button>' +
             '</div>';
     }
 
@@ -977,7 +978,6 @@ function handlePresetEdit(type, index) {
     const presets = type === 'js' ? State.jsPresets : State.regexPresets;
     const preset = presets[index];
     if (!preset) return;
-    const originalName = preset.name;
     const newName = prompt('预设名称', preset.name);
     if (newName === null) return;
     const newDesc = prompt('描述', preset.description);
@@ -991,7 +991,6 @@ function handlePresetEdit(type, index) {
                 content: newContent
             };
             updatePreset(type, index, updated);
-            markDefaultPresetRenamed(type, originalName, newName);
             saveFullStateToDB();
             openPresetManager('js');
             setStatusMessage('✅ 预设已更新', 'success');
@@ -1008,7 +1007,6 @@ function handlePresetEdit(type, index) {
             replacement: newReplacement
         };
         updatePreset(type, index, updated);
-        markDefaultPresetRenamed(type, originalName, newName);
         saveFullStateToDB();
         renderPresetManager('regex');
         setStatusMessage('✅ 预设已更新', 'success');
@@ -1151,8 +1149,8 @@ export function showTextEditorModal(title, initialValue, placeholder, onSave) {
         domRefs.modalBody.innerHTML = '<div style="display:flex; flex-direction:column; gap:10px; height:100%;">' +
             '<textarea id="textEditorArea" style="flex:1; width:100%; min-height:280px; font-family:monospace; font-size:14px; border-radius:8px; padding:10px;" placeholder="' + escapeHtml(placeholder || '', true) + '"></textarea>' +
             '<div style="display:flex; gap:10px; justify-content:flex-end; flex-shrink:0;">' +
-            '<button id="textEditorCancelBtn" class="btn small">取消</button>' +
-            '<button id="textEditorSaveBtn" class="btn primary small">保存</button>' +
+            '<button id="textEditorCancelBtn" type="button" class="btn small">取消</button>' +
+            '<button id="textEditorSaveBtn" type="button" class="btn primary small">保存</button>' +
             '</div>' +
             '</div>';
         const area = document.getElementById('textEditorArea');
@@ -1195,10 +1193,16 @@ export function applyTheme(theme) {
 }
 
 // ------------------------------------------------------------
-// 私有：文件选择处理（含追加去重 + 清理旧缓存 + 状态消息）
+// 私有：文件选择处理（含追加去重 + 清理旧缓存 + 状态消息 + 追加置脏）
 // ------------------------------------------------------------
 async function handleFileSelectionInternal(files, append) {
     const result = handleFileSelection(files, append);
+
+    // 追加文件后：新增文件进入映射时使用原始文件名（未套用规则），
+    // 必须置脏，确保导出/预览前会提示"是否先应用当前规则"。
+    if (append && result.loadedCount > 0 && State.currentMode !== 'manual') {
+        State.parametersDirty = true;
+    }
 
     if (!isDatabaseDisabled()) {
         try {
@@ -1215,7 +1219,11 @@ async function handleFileSelectionInternal(files, append) {
     const baseMessage = append
         ? '📂 已追加 ' + result.loadedCount + ' 个文件' + (result.duplicateCount > 0 ? '，跳过 ' + result.duplicateCount + ' 个重复文件' : '')
         : '📂 已加载 ' + result.loadedCount + ' 个文件';
-    const finalMessage = baseMessage + ' (仅限当前会话)';
+    let finalMessage = baseMessage + ' (仅限当前会话)';
+
+    if (append && result.loadedCount > 0 && State.currentMode !== 'manual') {
+        finalMessage += ' · 请点击"应用当前规则到全部"以对新增文件生效';
+    }
 
     if (result.totalCount > FILE_COUNT_WARN_THRESHOLD) {
         setStatusMessage(finalMessage + ' · ⚠️ 共 ' + result.totalCount + ' 个文件，操作可能较慢，建议分批处理', 'warning');
@@ -1556,7 +1564,7 @@ export function initUI() {
     const themeDots = document.querySelectorAll('.theme-dot');
     for (let i = 0; i < themeDots.length; i++) {
         themeDots[i].addEventListener('click', function (e) {
-            const theme = e.target.dataset.theme;
+            const theme = e.currentTarget.dataset.theme;
             if (theme) {
                 applyTheme(theme);
             }

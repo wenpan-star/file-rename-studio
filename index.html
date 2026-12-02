@@ -1,8 +1,9 @@
+<!-- filename: index.html -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
     <title>文件批量重命名专家 · 专业增强版 v4.5.0</title>
     <!--
     ============================================
@@ -48,17 +49,17 @@
             <span class="header-subtitle">智能前缀 · 正则替换 · JS脚本 · 预设库 · 映射模板 (XLSX/CSV) · 路径感知</span>
         </div>
         <div class="badge-group">
-            <button id="globalResetBtn" class="reset-btn">🔄 初始化所有设置</button>
+            <button id="globalResetBtn" type="button" class="reset-btn">🔄 初始化所有设置</button>
             <span class="badge green">🔒 纯本地处理 · 会话安全</span>
             <span class="badge blue">v4.5.0 · 并发安全增强版</span>
             <span id="storageStatus" class="storage-status"></span>
             <div class="theme-selector">
                 <span style="font-size:0.65rem; color:#4a5c6e;">主题:</span>
-                <div class="theme-dot active" data-theme="ocean" style="background:#3878a2;" title="珊瑚海"></div>
-                <div class="theme-dot" data-theme="emerald" style="background:#3b8a5c;" title="薄荷冰"></div>
-                <div class="theme-dot" data-theme="violet" style="background:#7252a2;" title="紫藤"></div>
-                <div class="theme-dot" data-theme="sunset" style="background:#ce7646;" title="蜜橘"></div>
-                <div class="theme-dot" data-theme="sky" style="background:#4e8ab4;" title="晴空"></div>
+                <button type="button" class="theme-dot active" data-theme="ocean" style="background:#3878a2;" title="珊瑚海" aria-label="切换主题：珊瑚海"></button>
+                <button type="button" class="theme-dot" data-theme="emerald" style="background:#3b8a5c;" title="薄荷冰" aria-label="切换主题：薄荷冰"></button>
+                <button type="button" class="theme-dot" data-theme="violet" style="background:#7252a2;" title="紫藤" aria-label="切换主题：紫藤"></button>
+                <button type="button" class="theme-dot" data-theme="sunset" style="background:#ce7646;" title="蜜橘" aria-label="切换主题：蜜橘"></button>
+                <button type="button" class="theme-dot" data-theme="sky" style="background:#4e8ab4;" title="晴空" aria-label="切换主题：晴空"></button>
             </div>
         </div>
     </header>
@@ -66,10 +67,10 @@
         <div class="card">
             <div class="card-header">📂 1. 源文件来源</div>
             <div class="flex-row">
-                <button id="selectSourceBtn" class="btn primary">📁 选择文件夹</button>
-                <button id="selectFilesBtn" class="btn">📎 选择文件</button>
-                <button id="appendFilesBtn" class="btn">➕ 追加文件</button>
-                <button id="clearFilesBtn" class="btn small" style="background:#ffe0d9; color:#b45a3b; border-color:#f5c6b8;">🗑️ 清空所有文件</button>
+                <button id="selectSourceBtn" type="button" class="btn primary">📁 选择文件夹</button>
+                <button id="selectFilesBtn" type="button" class="btn">📎 选择文件</button>
+                <button id="appendFilesBtn" type="button" class="btn">➕ 追加文件</button>
+                <button id="clearFilesBtn" type="button" class="btn small" style="background:#ffe0d9; color:#b45a3b; border-color:#f5c6b8;">🗑️ 清空所有文件</button>
                 <span id="srcFileCount" class="badge-count">未选择任何文件</span>
                 <span style="font-size:0.7rem; color:#537a9a;">支持深层目录</span>
                 <div style="margin-left:auto; display: flex; gap: 12px;">
@@ -99,16 +100,16 @@
             <div style="font-size:0.7rem; margin-bottom: 0.5rem; color:#6082a0;">💡 导入映射支持 XLSX / CSV / 标准模板（含"原始主体""新文件名主体""相对路径"列）自动匹配 | 列宽拖拽后自动保存</div>
             <div class="flex-between" style="margin-bottom:0.5rem;">
                 <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                    <button id="applyRuleBtn" class="btn primary">✨ 应用当前规则到全部</button>
+                    <button id="applyRuleBtn" type="button" class="btn primary">✨ 应用当前规则到全部</button>
                     <span id="ruleDirtyIndicator" class="dirty-indicator">⚠️ 参数已修改，尚未应用</span>
-                    <button id="importMappingBtn" class="btn">📄 导入映射文件</button>
-                    <button id="pasteMappingBtn" class="btn">📋 粘贴映射文本</button>
-                    <button id="exportMappingTemplateBtn" class="btn btn-mapping">📎 导出映射</button>
+                    <button id="importMappingBtn" type="button" class="btn">📄 导入映射文件</button>
+                    <button id="pasteMappingBtn" type="button" class="btn">📋 粘贴映射文本</button>
+                    <button id="exportMappingTemplateBtn" type="button" class="btn btn-mapping">📎 导出映射</button>
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap: wrap;">
-                    <button id="previewRenameBtn" class="btn">🔍 预览重命名</button>
-                    <button id="exportFolderBtn" class="btn" style="background:#2b5c8f; color:white; display: none;" title="直接保存到本地文件夹，无需解压；大文件推荐此方式">📁 导出到文件夹</button>
-                    <button id="startRenameBtn" class="btn" style="background:#1e7a5a; color:white;" title="ZIP 导出需在内存中聚合，大文件建议使用“导出到文件夹”">💾 导出ZIP包(已重命名)</button>
+                    <button id="previewRenameBtn" type="button" class="btn">🔍 预览重命名</button>
+                    <button id="exportFolderBtn" type="button" class="btn" style="background:#2b5c8f; color:white; display: none;" title="直接保存到本地文件夹，无需解压；大文件推荐此方式">📁 导出到文件夹</button>
+                    <button id="startRenameBtn" type="button" class="btn" style="background:#1e7a5a; color:white;" title="ZIP 导出需在内存中聚合，大文件建议使用“导出到文件夹”">💾 导出ZIP包(已重命名)</button>
                 </div>
             </div>
             <div class="table-wrapper">
@@ -138,7 +139,7 @@
     <div class="modal-container" id="draggableModal">
         <div class="modal-header">
             <span id="modalTitle">预览</span>
-            <button id="closeGlobalModalBtn" style="background:none; font-size:1.8rem; border:none; cursor:pointer;">&times;</button>
+            <button id="closeGlobalModalBtn" type="button" aria-label="关闭模态框" style="background:none; font-size:1.8rem; border:none; cursor:pointer;">&times;</button>
         </div>
         <div class="modal-body" id="globalModalBody"></div>
         <div class="resize-corner" id="resizeHandle"></div>

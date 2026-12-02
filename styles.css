@@ -1,3 +1,4 @@
+/* filename: styles.css */
 :root {
     --primary: #4d7fa6;
     --primary-light: #6e9fc4;
@@ -198,6 +199,7 @@ body {
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
+    -webkit-text-fill-color: transparent;
     letter-spacing: -0.4px;
     line-height: 1.2;
 }
@@ -283,6 +285,11 @@ body {
     cursor: pointer;
     transition: all 0.25s ease;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    padding: 0;
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+    display: inline-block;
 }
 
 .theme-dot:hover {
@@ -304,7 +311,6 @@ body {
     display: flex;
     flex-direction: column;
     gap: 1.2rem;
-    scroll-behavior: smooth;
 }
 
 .card {
@@ -379,6 +385,7 @@ body {
     background: rgba(255, 255, 255, 0.15);
     opacity: 0;
     transition: opacity 0.25s;
+    pointer-events: none;
 }
 
 .btn:hover::after {
@@ -473,6 +480,15 @@ input:focus, textarea:focus {
     box-shadow: 0 0 0 4px var(--primary-soft);
 }
 
+.btn:focus-visible,
+.theme-dot:focus-visible,
+.editable-name:focus-visible,
+.reset-btn:focus-visible,
+.modal-header button:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
 .badge-count {
     background: #eef4fa;
     border-radius: 3rem;
@@ -487,7 +503,7 @@ input:focus, textarea:focus {
     background: rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(12px);
     border-top: 1px solid var(--border-color);
-    padding: 0.55rem 1.8rem;
+    padding: 0 1.8rem;
     font-size: 0.7rem;
     color: var(--text-secondary);
     font-weight: 500;
@@ -496,6 +512,21 @@ input:focus, textarea:focus {
     gap: 0.5rem;
     flex-shrink: 0;
     letter-spacing: 0.2px;
+    min-height: 2.4rem;
+    max-height: 2.4rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    scrollbar-width: thin;
+}
+
+.status-bar::-webkit-scrollbar {
+    height: 3px;
+}
+
+.status-bar::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.15);
+    border-radius: 3px;
 }
 
 .footer-note {
@@ -602,12 +633,13 @@ input:focus, textarea:focus {
     z-index: 1000;
     visibility: hidden;
     opacity: 0;
-    transition: opacity 0.3s;
+    transition: opacity 0.3s ease, visibility 0s linear 0.3s;
 }
 
 .modal-mask.active {
     visibility: visible;
     opacity: 1;
+    transition: opacity 0.3s ease, visibility 0s linear 0s;
 }
 
 .modal-container {
